@@ -1,0 +1,101 @@
+# ==============================================================================
+# Trailspec Handoff Contract Schema (handoff.yaml)
+# ==============================================================================
+# Versão do protocolo: "1.0"
+# Propósito: Contrato determinístico entre o Control Plane (*-plan) e o
+# Execution Plane (*-code). O CLI `trailspec run <story-path>` valida este
+# arquivo, projeta cada fase em `.trailspec/current-task.yaml` (Context Isolation)
+# e orquestra fases, Quality Gates e Circuit Breaker (máx. 3 tentativas).
+#
+# Regras de conformidade:
+# - Campos marcados como [OBRIGATÓRIO] são exigidos pelo validador do CLI.
+# - Caminhos em `allowed_files` e `documentation.update_files` devem ser
+#   relativos à raiz de `target_repo`.
+# - Fases executadas em paralelo (mesmo `parallel_group` ou sem `depends_on`
+#   entre si) DEVEM ter `allowed_files` estritamente disjuntos.
+# ==============================================================================
+
+# [OBRIGATÓRIO] Versão semântica do schema do contrato handoff.yaml
+version: "1.0"
+
+# [OBRIGATÓRIO] Identificador único da história (corresponde à pasta stories/<story_id>/)
+story_id: "001-nome-da-historia"
+
+# [OBRIGATÓRIO] Caminho (relativo ao Control Plane ou absoluto) do repositório Execution Plane (*-code)
+target_repo: "../meu-produto-code"
+
+# [OBRIGATÓRIO] Branch base no `target_repo` a partir da qual a entrega será criada
+base_branch: "main"
+
+# [OBRIGATÓRIO] Branch de feature aberta pelo `trailspec run` no `target_repo`
+feature_branch: "feat/001-nome-da-historia"
+
+# [OBRIGATÓRIO] Recorte determinístico de contexto (Context Isolation / Need-to-Know Basis)
+# O executor nunca lê o histórico completo do Control Plane; recebe apenas este slice.
+context_slice:
+  # [OBRIGATÓRIO] Resumo objetivo do que deve ser construído e por quê
+  summary: |
+    Resumo objetivo do que deve ser construído, comportamento esperado e
+    fronteira de escopo desta história.
+  # [OBRIGATÓRIO] Lista de restrições arquiteturais herdadas da constitution.md, ADRs e AGENTS.md
+  architectural_constraints:
+    - "Seguir ADR-001: autenticação stateless via JWT"
+    - "Não adicionar dependências externas sem aprovação"
+  # [OPCIONAL] Critérios de aceite objetivos verificáveis pelo Builder e Code Reviewer
+  acceptance_criteria:
+    - id: "AC-01"
+      description: "Descrição verificável do critério de aceite 1."
+  # [OPCIONAL] Limites explícitos do que NÃO faz parte desta história
+  out_of_scope:
+    - "Refatorações fora dos arquivos listados em allowed_files."
+
+# [OBRIGATÓRIO] Fases de execução com File-Affinity Scheduling
+# Tarefas que modificam os mesmos arquivos DEVEM pertencer à mesma fase.
+phases:
+  - # [OBRIGATÓRIO] Identificador único da fase dentro da história
+    id: "phase-1"
+    # [OBRIGATÓRIO] Nome legível da fase
+    name: "Camada de Domínio e Persistência"
+    # [OBRIGATÓRIO] Skill/papel do agente executor desta fase (ex: "trailblazer")
+    agent_role: "trailblazer"
+    # [OPCIONAL] Nível de raciocínio para Model Tiering ("mechanical" | "needs-judgment")
+    exec_effort: "needs-judgment"
+    # [OBRIGATÓRIO] Agrupador lógico de afinidade de arquivos (tasks no mesmo arquivo compartilham grupo)
+    file_affinity_group: "domain-core"
+    # [OPCIONAL] IDs de fases que precisam concluir antes desta fase iniciar (vazio = elegível de imediato)
+    depends_on: []
+    # [OPCIONAL] Grupo de paralelismo; fases no mesmo grupo precisam ter `allowed_files` disjuntos
+    parallel_group: "wave-1"
+    # [OBRIGATÓRIO] Escopo estrito de escrita permitido ao agente nesta fase
+    allowed_files:
+      - "src/domain/user.ts"
+      - "src/repositories/user-repo.ts"
+      - "src/domain/user.test.ts"
+    # [OPCIONAL] Arquivos extras que o agente pode LER como referência, mas NUNCA modificar
+    read_only_files:
+      - "AGENTS.md"
+    # [OBRIGATÓRIO] Instruções técnicas determinísticas para a fase (assinaturas, contratos, erros)
+    instructions: |
+      Implementar a entidade User e o repositório conforme spec-tecnica.md,
+      cobrindo casos de borda em src/domain/user.test.ts.
+    # [OBRIGATÓRIO] Comandos de validação específicos da fase executados pelo Quality Gate
+    acceptance_commands:
+      - "npm test -- src/domain/user.test.ts"
+
+# [OBRIGATÓRIO] Quality Gates e Circuit Breaker Determinístico
+quality_gates:
+  # [OBRIGATÓRIO] Indica se a skill `warden` deve aprovar as alterações antes da documentação
+  code_review: true
+  # [OPCIONAL] Comando global de lint, análise estática e auditoria executado após `acceptance_commands`
+  secops_check_command: "npm run lint && npm run audit:ci"
+  # [OBRIGATÓRIO] Limite rígido de tentativas de correção via `sentinel` antes de escalar para humano
+  # Invariante do Blueprint Trailspec: máximo permitido = 3
+  max_retries: 3
+
+# [OBRIGATÓRIO] Pós-processamento e sincronização de volta ao Control Plane
+documentation:
+  # [OBRIGATÓRIO] Arquivos de documentação técnica a atualizar no Execution Plane (ex: docs/arch-changelog.md)
+  update_files:
+    - "docs/arch-changelog.md"
+  # [OBRIGATÓRIO] Quando true, grava result.yaml na pasta da história e sinaliza atualização de architecture-map.md
+  sync_back_to_plan: true

@@ -1,0 +1,377 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import yaml from 'js-yaml';
+import type {
+  AcceptanceCriterion,
+  ExecEffort,
+  HandoffContract,
+  PhaseSpec,
+} from './types.js';
+
+export class HandoffValidationError extends Error {
+  public readonly issues: string[];
+
+  constructor(issues: string[]) {
+    super(`Validação do handoff.yaml falhou:\n- ${issues.join('\n- ')}`);
+    this.name = 'HandoffValidationError';
+    this.issues = issues;
+  }
+}
+
+export function normalizeRepoRelativePath(filePath: string): string {
+  const posix = filePath.replace(/\\/g, '/').trim();
+  const stripped = posix.replace(/^\.\//, '').replace(/\/+$/, '');
+  return stripped;
+}
+
+function isNonEmptyString(val: unknown): val is string {
+  return typeof val === 'string' && val.trim().length > 0;
+}
+
+function isStringArray(val: unknown): val is string[] {
+  return Array.isArray(val) && val.every((item) => typeof item === 'string');
+}
+
+function isRecord(val: unknown): val is Record<string, unknown> {
+  return typeof val === 'object' && val !== null && !Array.isArray(val);
+}
+
+export function resolveHandoffPath(storyOrHandoffPath: string): {
+  storyDir: string;
+  handoffFile: string;
+} {
+  const resolved = path.resolve(storyOrHandoffPath);
+  if (fs.existsSync(resolved) && fs.statSync(resolved).isDirectory()) {
+    return {
+      storyDir: resolved,
+      handoffFile: path.join(resolved, 'handoff.yaml'),
+    };
+  }
+  return {
+    storyDir: path.dirname(resolved),
+    handoffFile: resolved,
+  };
+}
+
+export function parseAndValidateHandoff(handoffFilePath: string): HandoffContract {
+  if (!fs.existsSync(handoffFilePath)) {
+    throw new HandoffValidationError([
+      `Arquivo handoff.yaml não encontrado em: ${handoffFilePath}`,
+    ]);
+  }
+
+  const rawContent = fs.readFileSync(handoffFilePath, 'utf8');
+  let parsed: unknown;
+  try {
+    parsed = yaml.load(rawContent, { schema: yaml.JSON_SCHEMA });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new HandoffValidationError([`YAML inválido: ${message}`]);
+  }
+
+  return validateHandoffObject(parsed);
+}
+
+export function validateHandoffObject(data: unknown): HandoffContract {
+  const issues: string[] = [];
+
+  if (!isRecord(data)) {
+    throw new HandoffValidationError(['O documento raiz deve ser um objeto YAML.']);
+  }
+
+  if (!isNonEmptyString(data.version)) {
+    issues.push('Campo obrigatório "version" ausente ou vazio.');
+  }
+  if (!isNonEmptyString(data.story_id)) {
+    issues.push('Campo obrigatório "story_id" ausente ou vazio.');
+  }
+  if (!isNonEmptyString(data.target_repo)) {
+    issues.push('Campo obrigatório "target_repo" ausente ou vazio.');
+  }
+  if (!isNonEmptyString(data.base_branch)) {
+    issues.push('Campo obrigatório "base_branch" ausente ou vazio.');
+  }
+  if (!isNonEmptyString(data.feature_branch)) {
+    issues.push('Campo obrigatório "feature_branch" ausente ou vazio.');
+  }
+
+  const rawSlice = data.context_slice;
+  if (!isRecord(rawSlice)) {
+    issues.push('Campo obrigatório "context_slice" deve ser um objeto.');
+  } else {
+    if (!isNonEmptyString(rawSlice.summary)) {
+      issues.push('Campo obrigatório "context_slice.summary" ausente ou vazio.');
+    }
+    if (!isStringArray(rawSlice.architectural_constraints)) {
+      issues.push(
+        'Campo obrigatório "context_slice.architectural_constraints" deve ser uma lista de strings.'
+      );
+    }
+    if (
+      rawSlice.out_of_scope !== undefined &&
+      !isStringArray(rawSlice.out_of_scope)
+    ) {
+      issues.push('"context_slice.out_of_scope" deve ser uma lista de strings.');
+    }
+    if (rawSlice.acceptance_criteria !== undefined) {
+      if (!Array.isArray(rawSlice.acceptance_criteria)) {
+        issues.push('"context_slice.acceptance_criteria" deve ser uma lista.');
+      } else {
+        for (const [idx, item] of rawSlice.acceptance_criteria.entries()) {
+          if (
+            !isRecord(item) ||
+            !isNonEmptyString(item.id) ||
+            !isNonEmptyString(item.description)
+          ) {
+            issues.push(
+              `"context_slice.acceptance_criteria[${idx}]" deve conter "id" e "description".`
+            );
+          }
+        }
+      }
+    }
+  }
+
+  const phases: PhaseSpec[] = [];
+  if (!Array.isArray(data.phases) || data.phases.length === 0) {
+    issues.push('Campo obrigatório "phases" deve ser uma lista não vazia.');
+  } else {
+    const seenIds = new Set<string>();
+    const fileOwnerPhase = new Map<string, string>();
+
+    for (const [idx, rawPhase] of data.phases.entries()) {
+      if (!isRecord(rawPhase)) {
+        issues.push(`phases[${idx}] deve ser um objeto.`);
+        continue;
+      }
+
+      const phaseId = isNonEmptyString(rawPhase.id) ? rawPhase.id.trim() : `phases[${idx}]`;
+      if (!isNonEmptyString(rawPhase.id)) {
+        issues.push(`phases[${idx}].id é obrigatório.`);
+      } else if (seenIds.has(phaseId)) {
+        issues.push(`ID de fase duplicado: "${phaseId}".`);
+      } else {
+        seenIds.add(phaseId);
+      }
+
+      if (!isNonEmptyString(rawPhase.name)) {
+        issues.push(`phases[${idx}].name é obrigatório.`);
+      }
+      if (!isNonEmptyString(rawPhase.agent_role)) {
+        issues.push(`phases[${idx}].agent_role é obrigatório.`);
+      }
+      if (!isNonEmptyString(rawPhase.file_affinity_group)) {
+        issues.push(`phases[${idx}].file_affinity_group é obrigatório.`);
+      }
+      if (!isNonEmptyString(rawPhase.instructions)) {
+        issues.push(`phases[${idx}].instructions é obrigatório.`);
+      }
+
+      let execEffort: ExecEffort = 'needs-judgment';
+      if (rawPhase.exec_effort !== undefined) {
+        if (
+          rawPhase.exec_effort !== 'mechanical' &&
+          rawPhase.exec_effort !== 'standard' &&
+          rawPhase.exec_effort !== 'needs-judgment'
+        ) {
+          issues.push(
+            `phases[${idx}].exec_effort inválido: "${String(rawPhase.exec_effort)}". Use "mechanical", "standard" ou "needs-judgment".`
+          );
+        } else {
+          execEffort = rawPhase.exec_effort;
+        }
+      }
+
+      if (!isStringArray(rawPhase.allowed_files) || rawPhase.allowed_files.length === 0) {
+        issues.push(`phases[${idx}].allowed_files deve ser uma lista não vazia.`);
+      } else {
+        for (const rawFile of rawPhase.allowed_files) {
+          const normalized = normalizeRepoRelativePath(rawFile);
+          if (!normalized || normalized.startsWith('..')) {
+            issues.push(
+              `phases[${idx}].allowed_files contém caminho inválido: "${rawFile}".`
+            );
+            continue;
+          }
+          const existingOwner = fileOwnerPhase.get(normalized);
+          if (existingOwner && existingOwner !== phaseId) {
+            issues.push(
+              `Violação de File-Affinity: arquivo "${normalized}" aparece em fases distintas ("${existingOwner}" e "${phaseId}").`
+            );
+          } else {
+            fileOwnerPhase.set(normalized, phaseId);
+          }
+        }
+      }
+
+      if (
+        rawPhase.read_only_files !== undefined &&
+        !isStringArray(rawPhase.read_only_files)
+      ) {
+        issues.push(`phases[${idx}].read_only_files deve ser uma lista de strings.`);
+      }
+
+      if (rawPhase.depends_on !== undefined && !isStringArray(rawPhase.depends_on)) {
+        issues.push(`phases[${idx}].depends_on deve ser uma lista de strings.`);
+      }
+
+      if (!isStringArray(rawPhase.acceptance_commands)) {
+        issues.push(`phases[${idx}].acceptance_commands deve ser uma lista de strings.`);
+      }
+
+      if (issues.length === 0) {
+        const phase: PhaseSpec = {
+          id: phaseId,
+          name: (rawPhase.name as string).trim(),
+          agent_role: (rawPhase.agent_role as string).trim(),
+          exec_effort: execEffort,
+          file_affinity_group: (rawPhase.file_affinity_group as string).trim(),
+          allowed_files: (rawPhase.allowed_files as string[]).map(normalizeRepoRelativePath),
+          instructions: rawPhase.instructions as string,
+          acceptance_commands: rawPhase.acceptance_commands as string[],
+        };
+        if (rawPhase.depends_on !== undefined) {
+          phase.depends_on = rawPhase.depends_on as string[];
+        }
+        if (isNonEmptyString(rawPhase.parallel_group)) {
+          phase.parallel_group = rawPhase.parallel_group.trim();
+        }
+        if (rawPhase.read_only_files !== undefined) {
+          phase.read_only_files = (rawPhase.read_only_files as string[]).map(
+            normalizeRepoRelativePath
+          );
+        }
+        phases.push(phase);
+      }
+    }
+
+    // Validate depends_on references and detect cycles
+    if (issues.length === 0) {
+      for (const phase of phases) {
+        for (const dep of phase.depends_on ?? []) {
+          if (!seenIds.has(dep)) {
+            issues.push(`Fase "${phase.id}" depende de fase inexistente "${dep}".`);
+          }
+          if (dep === phase.id) {
+            issues.push(`Fase "${phase.id}" não pode depender de si mesma.`);
+          }
+        }
+      }
+      if (issues.length === 0) {
+        try {
+          orderPhasesTopologically(phases);
+        } catch (err) {
+          issues.push(err instanceof Error ? err.message : String(err));
+        }
+      }
+    }
+  }
+
+  const rawGates = data.quality_gates;
+  if (!isRecord(rawGates)) {
+    issues.push('Campo obrigatório "quality_gates" deve ser um objeto.');
+  } else {
+    if (typeof rawGates.code_review !== 'boolean') {
+      issues.push('Campo obrigatório "quality_gates.code_review" deve ser booleano.');
+    }
+    if (
+      rawGates.secops_check_command !== undefined &&
+      typeof rawGates.secops_check_command !== 'string'
+    ) {
+      issues.push('"quality_gates.secops_check_command" deve ser uma string.');
+    }
+    if (
+      typeof rawGates.max_retries !== 'number' ||
+      !Number.isInteger(rawGates.max_retries) ||
+      rawGates.max_retries < 1 ||
+      rawGates.max_retries > 3
+    ) {
+      issues.push(
+        '"quality_gates.max_retries" deve ser um inteiro entre 1 e 3 (limite determinístico do Circuit Breaker).'
+      );
+    }
+  }
+
+  const rawDocs = data.documentation;
+  if (!isRecord(rawDocs)) {
+    issues.push('Campo obrigatório "documentation" deve ser um objeto.');
+  } else {
+    if (!isStringArray(rawDocs.update_files)) {
+      issues.push('Campo obrigatório "documentation.update_files" deve ser uma lista de strings.');
+    }
+    if (typeof rawDocs.sync_back_to_plan !== 'boolean') {
+      issues.push('Campo obrigatório "documentation.sync_back_to_plan" deve ser booleano.');
+    }
+  }
+
+  if (issues.length > 0) {
+    throw new HandoffValidationError(issues);
+  }
+
+  const sliceObj = rawSlice as Record<string, unknown>;
+  const contextSlice: HandoffContract['context_slice'] = {
+    summary: sliceObj.summary as string,
+    architectural_constraints: sliceObj.architectural_constraints as string[],
+  };
+  if (sliceObj.acceptance_criteria !== undefined) {
+    contextSlice.acceptance_criteria = sliceObj.acceptance_criteria as AcceptanceCriterion[];
+  }
+  if (sliceObj.out_of_scope !== undefined) {
+    contextSlice.out_of_scope = sliceObj.out_of_scope as string[];
+  }
+
+  const gatesObj = rawGates as Record<string, unknown>;
+  const qualityGates: HandoffContract['quality_gates'] = {
+    code_review: gatesObj.code_review as boolean,
+    max_retries: gatesObj.max_retries as number,
+  };
+  if (isNonEmptyString(gatesObj.secops_check_command)) {
+    qualityGates.secops_check_command = gatesObj.secops_check_command.trim();
+  }
+
+  const docsObj = rawDocs as Record<string, unknown>;
+  return {
+    version: (data.version as string).trim(),
+    story_id: (data.story_id as string).trim(),
+    target_repo: (data.target_repo as string).trim(),
+    base_branch: (data.base_branch as string).trim(),
+    feature_branch: (data.feature_branch as string).trim(),
+    context_slice: contextSlice,
+    phases,
+    quality_gates: qualityGates,
+    documentation: {
+      update_files: (docsObj.update_files as string[]).map(normalizeRepoRelativePath),
+      sync_back_to_plan: docsObj.sync_back_to_plan as boolean,
+    },
+  };
+}
+
+export function orderPhasesTopologically(phases: PhaseSpec[]): PhaseSpec[] {
+  const byId = new Map<string, PhaseSpec>(phases.map((p) => [p.id, p]));
+  const visiting = new Set<string>();
+  const visited = new Set<string>();
+  const ordered: PhaseSpec[] = [];
+
+  function visit(phaseId: string): void {
+    if (visited.has(phaseId)) return;
+    if (visiting.has(phaseId)) {
+      throw new Error(`Ciclo de dependências detectado envolvendo a fase "${phaseId}".`);
+    }
+    visiting.add(phaseId);
+    const phase = byId.get(phaseId);
+    if (phase) {
+      for (const dep of phase.depends_on ?? []) {
+        visit(dep);
+      }
+      visiting.delete(phaseId);
+      visited.add(phaseId);
+      ordered.push(phase);
+    }
+  }
+
+  for (const phase of phases) {
+    visit(phase.id);
+  }
+
+  return ordered;
+}

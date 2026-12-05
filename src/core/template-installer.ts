@@ -1,0 +1,423 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import yaml from 'js-yaml';
+import { defaultAdapterModels } from './agent-adapter.js';
+import { ensureClaudeHooks } from './claude-hooks.js';
+import type { AdapterName, CustomTool, PlaneRole, SkillTarget, TrailspecConfig } from './types.js';
+
+// ---------------------------------------------------------------------------
+// Instruction file content per tool
+// ---------------------------------------------------------------------------
+
+/**
+ * Minimal instruction block injected into tool-specific markdown files
+ * (GEMINI.md / AGENTS.md, CLAUDE.md, AGENTS.md for opencode) in the
+ * Control Plane so each agent knows where to find Trailspec skills.
+ */
+export const CONTROL_PLANE_INSTRUCTION_BLOCK = `
+## Trailspec Control Plane
+
+- **Papel:** Planejamento, refinamento e decisões arquiteturais (ADRs).
+- **Habilidades instaladas em** \`.agent/skills/\`, \`.claude/skills/\` e \`.opencode/skills/\`.
+- **Fluxo principal:** scout → surveyor → (via CLI) trailspec run <story-path>.
+
+### Roteamento Automático por Estado
+
+O usuário **nunca precisa digitar o nome de uma skill**: escolha a skill pela intenção e pelos artefatos da história (\`stories/<id>/\`) e ative-a automaticamente.
+
+| Intenção do usuário | Skill ativada |
+|---|---|
+| Conversa aberta, dúvida de progresso ("em que estado estamos?", "o que falta?"), ideias, criação ou priorização de histórias | \`navigator\` |
+| Especificar/refinar uma história que **ainda não tem** \`spec-negocio.md\` | \`scout\` |
+| Avançar/refinar uma história que **já tem** \`spec-negocio.md\` mas **não tem** \`handoff.yaml\` | \`surveyor\` |
+| História com \`handoff.yaml\` pronto | Instruir \`trailspec run stories/<id>\` |
+
+- Em caso de dúvida sobre o estado, rode \`trailspec status\` (determinístico, sem custo de LLM); para executar o próximo refinamento direto, \`trailspec refine stories/<id>\`.
+- As skills ficam em \`.agent/skills/\`, \`.claude/skills/\` ou \`.opencode/skills/\`, conforme a ferramenta em uso.
+- **Nunca exija** que o usuário diga o nome técnico da skill para iniciar o fluxo.
+- **Memória primeiro:** para qualquer informação do projeto (decisões, regras, histórico, estado, "por quê"), rode \`trailspec memory query "<termos>" --json\` ANTES de responder, com 2–3 termos diferentes se a primeira busca trouxer pouco. Use \`grep\`/leitura direta de arquivos apenas como fallback, quando a consulta não retornar nada útil. Para progresso, rode \`trailspec status\`.
+- **Responda sobre o produto**, não sobre o Trailspec: não mencione migração, pastas, ids de story ou comandos, a menos que o usuário pergunte.
+- **Nunca grave código-fonte** neste repositório; apenas Markdown, YAML e ADRs.
+`.trimStart();
+
+/**
+ * Which instruction file(s) to write per SkillTarget in a given role.
+ * Returns a map of relative filename → 'created' | 'preserved'.
+ */
+/** Skill target matching an executor adapter. */
+export function adapterToTarget(adapter: AdapterName | undefined): SkillTarget | undefined {
+  if (adapter === 'claude') return 'claude';
+  if (adapter === 'opencode') return 'opencode';
+  if (adapter === 'gemini' || adapter === 'ide-manual') return 'agent';
+  return undefined;
+}
+
+/** Instruction files written for a set of tools (AGENTS.md is shared by agent and opencode). */
+export function instructionFilesForTargets(targets: SkillTarget[]): string[] {
+  const files = new Set<string>();
+  for (const t of targets) {
+    if (t === 'agent') {
+      files.add('GEMINI.md');
+      files.add('AGENTS.md');
+    } else if (t === 'claude') {
+      files.add('CLAUDE.md');
+    } else {
+      files.add('AGENTS.md');
+    }
+  }
+  return [...files];
+}
+
+export function writeInstructionFile(
+  targetDir: string,
+  role: PlaneRole,
+  target: SkillTarget
+): Record<string, 'created' | 'appended' | 'updated'> {
+  if (role !== 'control-plane') return {};
+
+  const result: Record<string, 'created' | 'appended' | 'updated'> = {};
+
+  // Each tool has its own canonical instruction file name
+  const filesByTarget: Record<SkillTarget, string[]> = {
+    agent: ['GEMINI.md', 'AGENTS.md'],
+    claude: ['CLAUDE.md'],
+    opencode: ['AGENTS.md'],
+  };
+
+  for (const fileName of filesByTarget[target]) {
+    const filePath = path.join(targetDir, fileName);
+    // Marked block: added when missing, refreshed on later runs; user content stays untouched.
+    result[fileName] = appendTrailspecBlockNonDestructive(
+      filePath,
+      CONTROL_PLANE_INSTRUCTION_BLOCK,
+      `# ${fileName}`
+    );
+  }
+
+  return result;
+}
+
+export const TRAILSPEC_MARKER_START = '<!-- trailspec:start -->';
+export const TRAILSPEC_MARKER_END = '<!-- trailspec:end -->';
+
+export const SKILLS_BY_ROLE: Record<PlaneRole, string[]> = {
+  'control-plane': [
+    'navigator.md',
+    'cartographer.md',
+    'pathfinder.md',
+    'scout.md',
+    'surveyor.md',
+    'chronicler.md',
+  ],
+  'execution-plane': [
+    'trailblazer.md',
+    'warden.md',
+    'sentinel.md',
+    'chronicler.md',
+    'cartographer.md',
+  ],
+};
+
+export const TARGET_DIR_MAP: Record<SkillTarget, string> = {
+  agent: path.join('.agent', 'skills'),
+  claude: path.join('.claude', 'skills'),
+  opencode: path.join('.opencode', 'skills'),
+};
+
+export function resolveTemplatesDir(): string {
+  const currentFile = fileURLToPath(import.meta.url);
+  let dir = path.dirname(currentFile);
+  for (let i = 0; i < 6; i++) {
+    const candidate = path.join(dir, 'templates', 'skills');
+    if (fs.existsSync(candidate)) {
+      return path.join(dir, 'templates');
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  throw new Error('Diretório templates/skills não encontrado na instalação do @eldorlabs/trailspec.');
+}
+
+/** Relative (POSIX) path of an installed skill, whichever tool it was installed for. */
+export function skillPath(repoDir: string, skillName: string): string {
+  const candidates = [
+    `.claude/skills/${skillName}/SKILL.md`,
+    `.agent/skills/${skillName}.md`,
+    `.opencode/skills/${skillName}.md`,
+  ];
+  return candidates.find((c) => fs.existsSync(path.join(repoDir, c))) ?? candidates[0]!;
+}
+
+/**
+ * Installs skills and the instruction-file block for CLIs registered through "Outros".
+ * Skills go to the tool's own directory as flat Markdown files.
+ */
+export function installCustomTools(
+  repoDir: string,
+  role: PlaneRole,
+  tools: CustomTool[],
+  instructionBlock?: string
+): Record<string, string> {
+  const actions: Record<string, string> = {};
+  const skillsSourceDir = path.join(resolveTemplatesDir(), 'skills');
+  for (const tool of tools) {
+    const destDir = path.join(repoDir, tool.skills_dir);
+    fs.mkdirSync(destDir, { recursive: true });
+    for (const fileName of SKILLS_BY_ROLE[role]) {
+      fs.copyFileSync(path.join(skillsSourceDir, fileName), path.join(destDir, fileName));
+    }
+    actions[tool.skills_dir] = 'installed';
+    if (role === 'control-plane' || instructionBlock) {
+      actions[tool.instruction_file] = appendTrailspecBlockNonDestructive(
+        path.join(repoDir, tool.instruction_file),
+        instructionBlock ?? CONTROL_PLANE_INSTRUCTION_BLOCK,
+        `# ${tool.instruction_file}`
+      );
+    }
+  }
+  return actions;
+}
+
+export function installSkillsForRole(
+  targetRepo: string,
+  role: PlaneRole,
+  targets: SkillTarget[] = ['agent', 'claude', 'opencode']
+): string[] {
+  const templatesDir = resolveTemplatesDir();
+  const skillsSourceDir = path.join(templatesDir, 'skills');
+  const skillFiles = SKILLS_BY_ROLE[role];
+  const installedPaths: string[] = [];
+
+  for (const target of targets) {
+    const destDir = path.join(targetRepo, TARGET_DIR_MAP[target]);
+    fs.mkdirSync(destDir, { recursive: true });
+    for (const fileName of skillFiles) {
+      const src = path.join(skillsSourceDir, fileName);
+      if (!fs.existsSync(src)) {
+        throw new Error(`Template de skill ausente: ${src}`);
+      }
+      if (target === 'claude') {
+        // Claude Code only discovers skills as <name>/SKILL.md; flat .md files are ignored.
+        const skillName = fileName.replace(/\.md$/, '');
+        const skillDir = path.join(destDir, skillName);
+        fs.mkdirSync(skillDir, { recursive: true });
+        const dest = path.join(skillDir, 'SKILL.md');
+        fs.copyFileSync(src, dest);
+        installedPaths.push(dest);
+        // Drop the stale flat copy this tool used to write (same Trailspec skill only).
+        fs.rmSync(path.join(destDir, fileName), { force: true });
+        continue;
+      }
+      const dest = path.join(destDir, fileName);
+      fs.copyFileSync(src, dest);
+      installedPaths.push(dest);
+    }
+  }
+
+  return installedPaths;
+}
+
+export function installAdrTemplate(targetRepo: string): 'created' | 'preserved' {
+  const templatesDir = resolveTemplatesDir();
+  const src = path.join(templatesDir, 'adr-template.md');
+  if (!fs.existsSync(src)) {
+    throw new Error(`Template de ADR ausente: ${src}`);
+  }
+  const content = fs.readFileSync(src, 'utf8');
+  const dest = path.join(targetRepo, 'memory-bank', 'decisions', '_template.md');
+  return createFileIfMissing(dest, content) ? 'created' : 'preserved';
+}
+
+export function createFileIfMissing(filePath: string, content: string): boolean {
+  if (fs.existsSync(filePath)) {
+    return false;
+  }
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, content, 'utf8');
+  return true;
+}
+
+export function appendTrailspecBlockNonDestructive(
+  filePath: string,
+  blockContent: string,
+  defaultHeaderIfCreated: string
+): 'created' | 'appended' | 'updated' {
+  const markedBlock = `${TRAILSPEC_MARKER_START}\n${blockContent.trimEnd()}\n${TRAILSPEC_MARKER_END}\n`;
+
+  if (!fs.existsSync(filePath)) {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    const full = `${defaultHeaderIfCreated.trimEnd()}\n\n${markedBlock}`;
+    fs.writeFileSync(filePath, full, 'utf8');
+    return 'created';
+  }
+
+  const existing = fs.readFileSync(filePath, 'utf8');
+  const startIdx = existing.indexOf(TRAILSPEC_MARKER_START);
+  const endIdx = existing.indexOf(TRAILSPEC_MARKER_END);
+
+  if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
+    const before = existing.slice(0, startIdx);
+    const after = existing.slice(endIdx + TRAILSPEC_MARKER_END.length).replace(/^\r?\n/, '');
+    fs.writeFileSync(filePath, `${before}${markedBlock}${after}`, 'utf8');
+    return 'updated';
+  }
+
+  const separator = existing.length === 0 ? '' : existing.endsWith('\n') ? '\n' : '\n\n';
+  fs.writeFileSync(filePath, `${existing}${separator}${markedBlock}`, 'utf8');
+  return 'appended';
+}
+
+export function ensureGitignoreEntry(repoDir: string, entry: string): 'created' | 'appended' | 'unchanged' {
+  const gitignorePath = path.join(repoDir, '.gitignore');
+  const normalizedEntry = entry.trim();
+
+  if (!fs.existsSync(gitignorePath)) {
+    fs.writeFileSync(gitignorePath, `${normalizedEntry}\n`, 'utf8');
+    return 'created';
+  }
+
+  const content = fs.readFileSync(gitignorePath, 'utf8');
+  const lines = content.split(/\r?\n/).map((line) => line.trim());
+  if (lines.includes(normalizedEntry) || lines.includes(normalizedEntry.replace(/\/$/, ''))) {
+    return 'unchanged';
+  }
+
+  const separator = content.length === 0 ? '' : content.endsWith('\n') ? '' : '\n';
+  fs.writeFileSync(gitignorePath, `${content}${separator}${normalizedEntry}\n`, 'utf8');
+  return 'appended';
+}
+
+export function writeTrailspecConfig(repoDir: string, config: TrailspecConfig): string {
+  const trailspecDir = path.join(repoDir, '.trailspec');
+  fs.mkdirSync(trailspecDir, { recursive: true });
+  const configPath = path.join(trailspecDir, 'config.yaml');
+  fs.writeFileSync(configPath, yaml.dump(config, { noRefs: true }), 'utf8');
+  return configPath;
+}
+
+export function readTrailspecConfig(repoDir: string): TrailspecConfig | null {
+  const configPath = path.join(repoDir, '.trailspec', 'config.yaml');
+  if (!fs.existsSync(configPath)) {
+    return null;
+  }
+  const raw = fs.readFileSync(configPath, 'utf8');
+  return yaml.load(raw, { schema: yaml.JSON_SCHEMA }) as TrailspecConfig;
+}
+
+export interface ControlPlaneBaseOptions {
+  codeRepo?: string;
+  targets?: SkillTarget[];
+  customTools?: CustomTool[];
+  adapter?: TrailspecConfig['default_adapter'];
+  preserveExistingConfig?: boolean;
+}
+
+/**
+ * Ensures the canonical Control Plane directory structure, base templates,
+ * `.gitignore` entry for `.trailspec/`, instruction files, config and skills exist
+ * non-destructively.
+ */
+export function ensureControlPlaneBase(
+  targetDir: string,
+  options: ControlPlaneBaseOptions = {}
+): { fileActions: Record<string, string>; installedSkills: string[] } {
+  const resolvedDir = path.resolve(targetDir);
+  const priorConfig = readTrailspecConfig(resolvedDir);
+  const adapterTarget = adapterToTarget(options.adapter ?? priorConfig?.default_adapter);
+  const effectiveAdapterName = options.adapter ?? priorConfig?.default_adapter;
+  const targets: SkillTarget[] =
+    options.targets ??
+    priorConfig?.targets ??
+    (adapterTarget
+      ? [adapterTarget]
+      : effectiveAdapterName?.startsWith('custom:')
+        ? []
+        : ['agent', 'claude', 'opencode']);
+  const customTools: CustomTool[] = options.customTools ?? priorConfig?.custom_tools ?? [];
+  const fileActions: Record<string, string> = {};
+
+  if (!fs.existsSync(resolvedDir)) {
+    fs.mkdirSync(resolvedDir, { recursive: true });
+  }
+
+  const constitutionCreated = createFileIfMissing(
+    path.join(resolvedDir, 'constitution.md'),
+    [
+      '# Constitution (L0)',
+      '',
+      '## Propósito do Produto',
+      '- Descreva aqui a visão central do produto.',
+      '',
+      '## Stack Oficial e Regras Imutáveis',
+      '- Execute `trailspec bootstrap` no Execution Plane ou preencha manualmente.',
+      '',
+    ].join('\n')
+  );
+  fileActions['constitution.md'] = constitutionCreated ? 'created' : 'preserved';
+
+  const archMapCreated = createFileIfMissing(
+    path.join(resolvedDir, 'architecture-map.md'),
+    [
+      '# Architecture Map (L1)',
+      '',
+      'Mapa vivo dos módulos, fronteiras e fluxos do sistema.',
+      '',
+    ].join('\n')
+  );
+  fileActions['architecture-map.md'] = archMapCreated ? 'created' : 'preserved';
+
+  const decisionsDir = path.join(resolvedDir, 'memory-bank', 'decisions');
+  fs.mkdirSync(decisionsDir, { recursive: true });
+  createFileIfMissing(path.join(decisionsDir, '.gitkeep'), '');
+  fileActions['memory-bank/decisions/'] = 'ensured';
+  fileActions['memory-bank/decisions/_template.md'] = installAdrTemplate(resolvedDir);
+
+  const storiesDir = path.join(resolvedDir, 'stories');
+  fs.mkdirSync(storiesDir, { recursive: true });
+  createFileIfMissing(path.join(storiesDir, '.gitkeep'), '');
+  fileActions['stories/'] = 'ensured';
+
+  fileActions['.gitignore'] = ensureGitignoreEntry(resolvedDir, '.trailspec/');
+
+  for (const target of targets) {
+    const instructionActions = writeInstructionFile(resolvedDir, 'control-plane', target);
+    Object.assign(fileActions, instructionActions);
+  }
+
+  const existingConfig = options.preserveExistingConfig
+    ? readTrailspecConfig(resolvedDir)
+    : null;
+  const effectiveCodeRepo = options.codeRepo
+    ? path.resolve(options.codeRepo)
+    : existingConfig?.code_repo;
+  const effectiveAdapter = options.adapter ?? existingConfig?.default_adapter;
+
+  const config: TrailspecConfig = {
+    version: '1.0',
+    role: 'control-plane',
+    ...(effectiveCodeRepo ? { code_repo: effectiveCodeRepo } : {}),
+    ...(effectiveAdapter ? { default_adapter: effectiveAdapter } : {}),
+    targets,
+    ...(customTools.length > 0 ? { custom_tools: customTools } : {}),
+    ...(existingConfig?.adapters
+      ? { adapters: existingConfig.adapters }
+      : defaultAdapterModels(effectiveAdapter)
+        ? ({
+            adapters: {
+              [effectiveAdapter as AdapterName]: { models: defaultAdapterModels(effectiveAdapter)! },
+            },
+          } as Pick<TrailspecConfig, 'adapters'>)
+        : {}),
+  };
+  writeTrailspecConfig(resolvedDir, config);
+  fileActions['.trailspec/config.yaml'] = 'written';
+
+  const installedSkills = installSkillsForRole(resolvedDir, 'control-plane', targets);
+  Object.assign(fileActions, installCustomTools(resolvedDir, 'control-plane', customTools));
+  if (targets.includes('claude')) {
+    fileActions['.claude/settings.json'] = ensureClaudeHooks(resolvedDir);
+  }
+  return { fileActions, installedSkills };
+}

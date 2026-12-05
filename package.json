@@ -1,0 +1,36 @@
+{
+  "name": "@eldorlabs/trailspec",
+  "version": "0.1.0",
+  "description": "Local-first, agent-agnostic CLI and open protocol separating Control Plane planning from Execution Plane delivery.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "trailspec": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "templates",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && tsc -p tsconfig.test.json && node --test \"dist-test/**/*.test.js\"",
+    "dev": "tsc -w"
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.9.0",
+    "commander": "^12.1.0",
+    "js-yaml": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
