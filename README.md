@@ -37,15 +37,32 @@ Tudo é **Markdown + YAML versionado no Git**: legível por gente, auditável co
 ## Como funciona
 
 ```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'lineColor': '#8B5CF6'}}}%%
 flowchart LR
-    A([Ideia]) --> B[scout<br/>refina o negócio]
-    B --> C[surveyor<br/>refina o técnico]
-    C --> D[handoff.yaml<br/>contrato da tarefa]
-    D --> E[trailblazer<br/>implementa]
-    E --> F[warden<br/>revisa]
-    F --> G[sentinel<br/>corrige falhas]
-    G --> H[chronicler<br/>documenta]
-    H --> I([result.yaml<br/>+ memória atualizada])
+    A([Ideia]):::edge --> B
+
+    subgraph CP["Control Plane · pensar"]
+        direction LR
+        B["scout<br/>refina o negócio"]:::plan --> C["surveyor<br/>refina o técnico"]:::plan
+    end
+
+    C --> D{{"handoff.yaml<br/>contrato da tarefa"}}:::contract
+
+    subgraph EP["Execution Plane · construir"]
+        direction LR
+        E["trailblazer<br/>implementa"]:::exec --> F["warden<br/>revisa"]:::exec --> G["sentinel<br/>corrige falhas"]:::exec
+    end
+
+    D --> E
+    G --> H["chronicler<br/>documenta"]:::plan --> I([result.yaml<br/>+ memória atualizada]):::edge
+
+    classDef edge fill:#0B1020,stroke:#8B5CF6,stroke-width:2px,color:#F5F3FF
+    classDef plan fill:#6D28D9,stroke:#4C1D95,stroke-width:2px,color:#FFFFFF
+    classDef exec fill:#4C1D95,stroke:#2E1065,stroke-width:2px,color:#FFFFFF
+    classDef contract fill:#EDE9FE,stroke:#8B5CF6,stroke-width:2px,stroke-dasharray:5 3,color:#2E1065
+    style CP fill:#8B5CF6,fill-opacity:0.1,stroke:#8B5CF6,stroke-dasharray:4 3,color:#7C3AED
+    style EP fill:#8B5CF6,fill-opacity:0.1,stroke:#8B5CF6,stroke-dasharray:4 3,color:#7C3AED
+    linkStyle default stroke:#8B5CF6,stroke-width:2px
 ```
 
 Você conversa com a **`navigator`** em linguagem de produto. O Trailspec descobre em que estágio cada história
