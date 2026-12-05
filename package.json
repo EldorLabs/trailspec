@@ -9,6 +9,7 @@
   },
   "files": [
     "dist",
+    "!dist/**/*.map",
     "templates",
     "README.md",
     "README.pt-BR.md",
@@ -19,7 +20,8 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && tsc -p tsconfig.test.json && node --import ./dist-test/tests/setup.js --test \"dist-test/**/*.test.js\"",
-    "dev": "tsc -w"
+    "dev": "tsc -w",
+    "prepublishOnly": "npm test"
   },
   "dependencies": {
     "@clack/prompts": "^1.9.0",
@@ -33,5 +35,27 @@
   },
   "engines": {
     "node": ">=20.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/EldorLabs/trailspec.git"
+  },
+  "homepage": "https://github.com/EldorLabs/trailspec#readme",
+  "bugs": {
+    "url": "https://github.com/EldorLabs/trailspec/issues"
+  },
+  "author": "EldorLabs",
+  "keywords": [
+    "cli",
+    "ai-agents",
+    "specification",
+    "planning",
+    "adr",
+    "memory",
+    "claude-code",
+    "spec-driven"
+  ],
+  "publishConfig": {
+    "access": "public"
   }
 }
