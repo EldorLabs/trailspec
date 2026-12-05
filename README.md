@@ -5,56 +5,58 @@
   <img alt="Trailspec" src="assets/logo.svg" width="380">
 </picture>
 
-### Planejamento de um lado. Código do outro. Memória que não se perde.
+<sub><b>English</b> &nbsp;·&nbsp; <a href="README.pt-BR.md">Português (Brasil)</a></sub>
 
-**Trailspec** é um protocolo aberto e uma CLI *local-first* que dá aos seus agentes de IA
-um mapa confiável do produto: o que foi decidido, por quê, e qual é o próximo passo.
+### Planning on one side. Code on the other. Memory that never gets lost.
 
-[![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-6D28D9.svg)](LICENSE)
+**Trailspec** is an open protocol and a *local-first* CLI that gives your AI agents
+a reliable map of the product: what was decided, why, and what comes next.
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-6D28D9.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%E2%89%A520-4C1D95.svg)](package.json)
-[![Local-first](https://img.shields.io/badge/local--first-sem%20nuvem-8B5CF6.svg)](#princípios)
-[![Status](https://img.shields.io/badge/status-pré--lançamento-A78BFA.svg)](CHANGELOG.md)
+[![Local-first](https://img.shields.io/badge/local--first-no%20cloud-8B5CF6.svg)](#principles)
+[![Status](https://img.shields.io/badge/status-pre--release-A78BFA.svg)](CHANGELOG.md)
 
 </div>
 
 ---
 
-## Por que o Trailspec existe
+## Why Trailspec exists
 
-Agentes de IA escrevem código rápido, mas esquecem. Cada conversa recomeça do zero, decisões se perdem
-em chats longos e o planejamento vira uma pilha de arquivos que ninguém mais lê.
+AI agents write code fast, but they forget. Every conversation starts from zero, decisions get buried in long chats,
+and the planning turns into a pile of files nobody reads anymore.
 
-O Trailspec resolve isso separando duas coisas que quase sempre andam misturadas:
+Trailspec fixes this by separating two things that almost always get mixed together:
 
 | | **Control Plane** (`*-plan`) | **Execution Plane** (`*-code`) |
 |---|---|---|
-| **É o quê** | Onde o produto é pensado | Onde o produto é construído |
-| **Guarda** | Constituição, mapa de arquitetura, decisões (ADRs), histórias | Código, testes, o recorte de uma tarefa |
-| **Quem lê** | Você e o agente de produto | O agente que implementa, só o que precisa |
+| **What it is** | Where the product is thought through | Where the product is built |
+| **Holds** | Constitution, architecture map, decisions (ADRs), stories | Code, tests, the slice of one task |
+| **Who reads it** | You and the product agent | The implementing agent, only what it needs |
 
-Tudo é **Markdown + YAML versionado no Git**: legível por gente, auditável com `git diff`, sem dependência de fornecedor.
+Everything is **Markdown + YAML versioned in Git**: human-readable, auditable with `git diff`, no vendor lock-in.
 
-## Como funciona
+## How it works
 
 ```mermaid
 %%{init: {'theme': 'base', 'themeVariables': {'lineColor': '#8B5CF6'}}}%%
 flowchart LR
-    A([Ideia]):::edge --> B
+    A([Idea]):::edge --> B
 
-    subgraph CP["Control Plane · pensar"]
+    subgraph CP["Control Plane · think"]
         direction LR
-        B["scout<br/>refina o negócio"]:::plan --> C["surveyor<br/>refina o técnico"]:::plan
+        B["scout<br/>refines the business side"]:::plan --> C["surveyor<br/>refines the technical side"]:::plan
     end
 
-    C --> D{{"handoff.yaml<br/>contrato da tarefa"}}:::contract
+    C --> D{{"handoff.yaml<br/>task contract"}}:::contract
 
-    subgraph EP["Execution Plane · construir"]
+    subgraph EP["Execution Plane · build"]
         direction LR
-        E["trailblazer<br/>implementa"]:::exec --> F["warden<br/>revisa"]:::exec --> G["sentinel<br/>corrige falhas"]:::exec
+        E["trailblazer<br/>implements"]:::exec --> F["warden<br/>reviews"]:::exec --> G["sentinel<br/>fixes failures"]:::exec
     end
 
     D --> E
-    G --> H["chronicler<br/>documenta"]:::plan --> I([result.yaml<br/>+ memória atualizada]):::edge
+    G --> H["chronicler<br/>documents"]:::plan --> I([result.yaml<br/>+ updated memory]):::edge
 
     classDef edge fill:#0B1020,stroke:#8B5CF6,stroke-width:2px,color:#F5F3FF
     classDef plan fill:#6D28D9,stroke:#4C1D95,stroke-width:2px,color:#FFFFFF
@@ -65,147 +67,149 @@ flowchart LR
     linkStyle default stroke:#8B5CF6,stroke-width:2px
 ```
 
-Você conversa com a **`navigator`** em linguagem de produto. O Trailspec descobre em que estágio cada história
-está e aciona a skill certa: ninguém precisa decorar nome de comando.
+You talk to **`navigator`** in product language. Trailspec works out which stage each story is in and triggers the
+right skill: nobody has to memorize command names.
 
-## Começando
+## Getting started
 
-> Ainda não publicado no npm. Por enquanto, instale a partir do código:
+> Not on npm yet. For now, install from source:
 
 ```bash
 git clone https://github.com/EldorLabs/trailspec.git
 cd trailspec
 npm install && npm run build && npm link
 
-# no repositório de planejamento do seu produto:
+# inside your product's planning repository:
 trailspec init
 ```
 
-O `init` detecta as CLIs de agente instaladas (Claude Code, Gemini/Antigravity, OpenCode), deixa tudo desmarcado
-para você escolher e gera arquivos **só** das ferramentas marcadas. Precisa de outra CLI, ou de um fork?
-A opção **Outros** cadastra o binário e a pasta de skills dela.
+`init` detects the agent CLIs you have installed (Claude Code, Gemini/Antigravity, OpenCode), leaves everything
+unchecked so you choose, and generates files **only** for the tools you pick. Need another CLI, or a fork?
+The **Other** option registers its binary and skills folder.
 
-Requer **Node.js 20 ou superior**.
+Requires **Node.js 20 or newer**.
 
-## O que ele traz
+## What you get
 
-### Memória que responde
+### Memory that answers
 
-Um índice local (SQLite FTS5) cobre ADRs, histórias e documentos legados, com ranking que prioriza a decisão
-vigente sobre o documento antigo.
+A local index (SQLite FTS5) covers ADRs, stories and legacy documents, with a ranking that favors the current
+decision over an outdated document.
 
 ```bash
-trailspec memory query "qual a faixa etária do público?"
+trailspec memory query "what is the target age range?"
 ```
 
-Nenhum LLM é chamado para consultar: é busca determinística, local e instantânea.
+No LLM is called to query: it is deterministic, local, instant search.
 
-### Conversas longas sem pagar tudo de novo
+### Long conversations without paying for everything again
 
-- **Hook sem repetição (Claude Code):** o contexto completo vai na primeira mensagem, quando o estado muda ou a cada 12 mensagens.
-  Nas demais, só um lembrete e a memória nova. Em testes, **64% menos texto injetado** em 20 mensagens.
-- **`trailspec checkpoint`:** o resultado da conversa vira nota na história e ADR proposto. Depois é seguro usar `/clear`.
-- **Consumo visível:** o resumo de cada execução mostra tokens e custo estimado.
+- **Hook without repetition (Claude Code):** the full context goes in the first message, when the state changes, or every 12 messages.
+  The rest of the time, only a short reminder plus new memory. In tests, **64% less injected text** over 20 messages.
+- **`trailspec checkpoint`:** the outcome of a conversation becomes a note on the story and a proposed ADR. After that, `/clear` is safe.
+- **Visible usage:** each run's summary shows tokens and estimated cost.
 
-### Migração de planejamento legado
+### Migrating legacy planning
 
-Já tem uma pasta cheia de documentos? `trailspec migrate-plan` trabalha em 3 etapas para gastar pouco:
+Already have a folder full of documents? `trailspec migrate-plan` works in 3 stages to keep costs low:
 
-1. **Coleta determinística** — preserva tudo em `legacy/`, promove sem IA o que já está no padrão e gera um manifesto.
-2. **Contrato De/Para (IA)** — o agente só preenche um arquivo YAML pequeno.
-3. **Materialização determinística** — o CLI valida o contrato e gera constituição, mapa, ADRs, histórias e relatório.
+1. **Deterministic collection:** preserves everything under `legacy/`, promotes what already fits the standard without AI, and builds a manifest.
+2. **From/To contract (AI):** the agent only fills in one small YAML file.
+3. **Deterministic materialization:** the CLI validates the contract and generates the constitution, map, ADRs, stories and report.
 
-Num caso real, **1.391 arquivos** viraram 29 ADRs, 49 fases e uma memória pesquisável em cerca de 2,5 minutos,
-por aproximadamente **US$ 0,61** de IA. Nada é apagado sem backup verificado (`--rollback` desfaz).
+In a real case, **1,391 files** became 29 ADRs, 49 phases and a searchable memory in about 2.5 minutes,
+for roughly **US$ 0.61** of AI usage. Nothing is deleted without a verified backup (`--rollback` undoes it).
 
-### Seguro por construção
+### Safe by construction
 
-- **Circuit breaker:** no máximo 3 tentativas de correção antes de chamar uma pessoa.
-- **File-affinity:** tarefas que mexem nos mesmos arquivos ficam na mesma fase, sem conflito de merge.
-- **Need-to-know:** o agente de código recebe só o recorte da história, nunca o histórico das discussões.
-- **ADRs com revisão humana:** decisões geradas por conversa nascem `proposed` e só viram `accepted` com a sua confirmação.
+- **Circuit breaker:** at most 3 fix attempts before a human is called in.
+- **File affinity:** tasks that touch the same files stay in the same phase, avoiding merge conflicts.
+- **Need-to-know:** the coding agent only gets the slice of the story, never the discussion history.
+- **Human-reviewed ADRs:** decisions generated from a conversation start as `proposed` and become `accepted` only with your confirmation.
 
-## As skills
+## The skills
 
-Cada papel é um arquivo Markdown que qualquer agente compatível consegue executar.
+Each role is a Markdown file that any compatible agent can execute.
 
-| Skill | Papel |
+| Skill | Role |
 |---|---|
-| 🧭 `navigator` | Product Owner: estado do produto, prioridades, conversa e orquestração |
-| 🔭 `scout` | Refina a história no lado de negócio (fatos, suposições, perguntas bloqueantes) |
-| 📐 `surveyor` | Refina o lado técnico e gera `spec-tecnica.md` + `handoff.yaml` |
-| 🔨 `trailblazer` | Implementa uma fase, restrito a `allowed_files` |
-| 🛡️ `warden` | Revisão de código somente leitura |
-| 🚨 `sentinel` | Corrige falhas de testes, lint e segurança |
-| 📜 `chronicler` | Fecha a entrega: changelog técnico e promoção de ADRs |
-| 🗺️ `cartographer` | Mapeia um código existente (bootstrap) |
-| 🧗 `pathfinder` | Migra planejamento legado para o padrão |
+| 🧭 `navigator` | Product Owner: product state, priorities, conversation and orchestration |
+| 🔭 `scout` | Refines the story on the business side (facts, assumptions, blocking questions) |
+| 📐 `surveyor` | Refines the technical side and produces `spec-tecnica.md` + `handoff.yaml` |
+| 🔨 `trailblazer` | Implements one phase, restricted to `allowed_files` |
+| 🛡️ `warden` | Read-only code review |
+| 🚨 `sentinel` | Fixes test, lint and security failures |
+| 📜 `chronicler` | Closes the delivery: technical changelog and ADR promotion |
+| 🗺️ `cartographer` | Maps an existing codebase (bootstrap) |
+| 🧗 `pathfinder` | Migrates legacy planning to the standard |
 
-## Comandos
+## Commands
 
-| Comando | O que faz |
+| Command | What it does |
 |---|---|
-| `trailspec init` | Configura Control Plane e Execution Plane sem sobrescrever o que já existe |
-| `trailspec status` | Estágio de cada história, estado do índice e próximo passo (sem custo de LLM) |
-| `trailspec refine <história>` | Aciona `scout` ou `surveyor` conforme os artefatos da história |
-| `trailspec answer <história>` | Registra respostas às perguntas bloqueantes |
-| `trailspec run <história>` | Executa o ciclo completo a partir do `handoff.yaml` |
-| `trailspec memory query` / `index` | Consulta e reindexa a memória |
-| `trailspec checkpoint` | Grava o resultado de uma conversa na memória |
-| `trailspec adr` (list, accept, deprecate) | Ciclo de vida dos ADRs. Normalmente quem opera é a `navigator` |
-| `trailspec migrate-plan` | Migra um planejamento legado |
-| `trailspec bootstrap` | Mapeia o código existente e preenche constituição e mapa |
-| `trailspec validate <história>` | Valida o `handoff.yaml` e as regras de File-Affinity |
-| `trailspec doctor` (`--fix`) | Diagnostica e repara a instalação |
+| `trailspec init` | Sets up the Control Plane and the Execution Plane without overwriting what exists |
+| `trailspec status` | Each story's stage, index state and next step (no LLM cost) |
+| `trailspec refine <story>` | Triggers `scout` or `surveyor` depending on the story's artifacts |
+| `trailspec answer <story>` | Records answers to blocking questions |
+| `trailspec run <story>` | Runs the full cycle from `handoff.yaml` |
+| `trailspec memory query` / `index` | Queries and reindexes the memory |
+| `trailspec checkpoint` | Saves the outcome of a conversation into memory |
+| `trailspec adr` (list, accept, deprecate) | ADR lifecycle. Usually operated by `navigator` |
+| `trailspec migrate-plan` | Migrates a legacy planning folder |
+| `trailspec bootstrap` | Maps the existing code and fills the constitution and map |
+| `trailspec validate <story>` | Validates `handoff.yaml` and the file-affinity rules |
+| `trailspec doctor` (`--fix`) | Diagnoses and repairs the installation |
 
-Use `--verbose` para ver a saída bruta dos agentes; sem ele o progresso cabe numa linha e o log completo vai para `.trailspec/logs/`.
+Use `--verbose` to see the agents' raw output; without it, progress fits on one line and the full log goes to `.trailspec/logs/`.
 
-## Estrutura
+## Structure
 
 ```text
-meu-produto-plan/                  meu-produto-code/
+my-product-plan/                   my-product-code/
 ├── constitution.md                ├── AGENTS.md
 ├── architecture-map.md            ├── docs/arch-changelog.md
-├── memory-bank/decisions/         ├── .trailspec/   (efêmero)
-├── stories/NNN-slug/              └── skills das ferramentas escolhidas
+├── memory-bank/decisions/         ├── .trailspec/   (ephemeral)
+├── stories/NNN-slug/              └── skills for the chosen tools
 │   ├── spec-negocio.md
 │   ├── spec-tecnica.md
 │   ├── handoff.yaml
 │   └── result.yaml
-└── skills das ferramentas escolhidas
+└── skills for the chosen tools
 ```
 
-## Princípios
+## Principles
 
-- **Open Knowledge Format** — conhecimento em Markdown + YAML no Git, sem lock-in.
-- **Local-first** — seu planejamento e sua memória ficam na sua máquina.
-- **Agnóstico** — Claude Code, Gemini, OpenCode ou a CLI que você cadastrar.
-- **Determinístico onde dá** — a IA decide o que precisa de julgamento; o resto é código verificável.
+- **Open Knowledge Format**: knowledge in Markdown + YAML in Git, no lock-in.
+- **Local-first**: your planning and your memory stay on your machine.
+- **Agnostic**: Claude Code, Gemini, OpenCode, or whichever CLI you register.
+- **Deterministic where possible**: AI decides what needs judgment; the rest is verifiable code.
 
 ## Status
 
-O Trailspec está em **pré-lançamento (0.1.0)** e já é usado para planejar um produto real. A API de linha de comando
-ainda pode mudar. Veja o [CHANGELOG](CHANGELOG.md). Feedback, ideias e issues são muito bem-vindos.
+Trailspec is **pre-release (0.1.0)** and is already used to plan a real product. The command-line API may still change.
+See the [CHANGELOG](CHANGELOG.md). Feedback, ideas and issues are very welcome.
 
-## Feito pela EldorLabs
+> The story artifacts keep their Portuguese file names (`spec-negocio.md`, `spec-tecnica.md`) for now.
+
+## Made by EldorLabs
 
 <a href="https://eldorlabs.com">
-  <img alt="EldorLabs" src="https://img.shields.io/badge/EldorLabs-engenharia%20com%20alma-6D28D9?style=for-the-badge">
+  <img alt="EldorLabs" src="https://img.shields.io/badge/EldorLabs-engineering%20with%20soul-6D28D9?style=for-the-badge">
 </a>
 
-> **Inventamos produtos para devolver fascínio à tecnologia.**
-> Laboratório de inovação. Estúdio criativo de produtos. Engenharia com alma.
+> **We invent products to bring the wonder back to technology.**
+> Innovation lab. Creative product studio. Engineering with soul.
 
-O Trailspec nasceu da necessidade real de construir nossos próprios produtos com agentes de IA sem perder o fio
-da meada. Em vez de guardá-lo para nós, abrimos o método para quem enfrenta o mesmo problema.
+Trailspec was born from a real need: building our own products with AI agents without losing the thread.
+Instead of keeping it to ourselves, we are opening the method to anyone facing the same problem.
 
-## Desenvolvimento
+## Development
 
 ```bash
 npm install
 npm run typecheck && npm run build && npm test
 ```
 
-## Licença
+## License
 
 [MIT](LICENSE) © EldorLabs
