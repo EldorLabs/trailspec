@@ -1,13 +1,70 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 64" width="600" height="128" role="img" aria-label="Trailspec">
+  <title>Trailspec</title>
   <defs>
     <linearGradient id="g" x1="0" y1="64" x2="64" y2="0" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#4C1D95"/>
       <stop offset="1" stop-color="#8B5CF6"/>
     </linearGradient>
+    <radialGradient id="halo">
+      <stop offset="0" stop-color="#A78BFA" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#A78BFA" stop-opacity="0"/>
+    </radialGradient>
   </defs>
-  <path d="M12 50 C 22 50, 22 30, 32 30 S 44 40, 52 16" fill="none" stroke="url(#g)" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 0"/>
-  <circle cx="12" cy="50" r="7" fill="url(#g)"/>
-  <circle cx="32" cy="30" r="7" fill="url(#g)"/>
-  <rect x="45" y="9" width="14" height="14" rx="3.5" transform="rotate(45 52 16)" fill="url(#g)"/>
-  <text x="78" y="44" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="36" font-weight="700" letter-spacing="-0.5"><tspan fill="#F5F3FF">Trail</tspan><tspan fill="#8B5CF6">spec</tspan></text>
+  <style>
+    .box { transform-box: fill-box; transform-origin: center; }
+    .trail { stroke-dasharray: 100; stroke-dashoffset: 100; animation: draw 6s linear infinite; }
+    .n1 { animation: pop1 6s ease-out infinite; transform: scale(0); }
+    .n2 { animation: pop2 6s ease-out infinite; transform: scale(0); }
+    .dia { animation: pop3 6s ease-out infinite; transform: scale(0); }
+    .ring { animation: ring 6s ease-out infinite; opacity: 0; }
+    .halo { animation: halo 6s ease-in-out infinite; opacity: 0; }
+    .spark { animation: spark 6s linear infinite; opacity: 0; }
+    .word { animation: word 1.4s ease-out 0.2s both; }
+    @keyframes draw {
+      0% { stroke-dashoffset: 100; opacity: 1; }
+      30% { stroke-dashoffset: 0; opacity: 1; }
+      88% { stroke-dashoffset: 0; opacity: 1; }
+      96% { stroke-dashoffset: 0; opacity: 0; }
+      100% { stroke-dashoffset: 100; opacity: 0; }
+    }
+    @keyframes pop1 {
+      0% { transform: scale(0); } 4% { transform: scale(1.3); } 8%, 90% { transform: scale(1); } 97%, 100% { transform: scale(0); }
+    }
+    @keyframes pop2 {
+      0%, 12% { transform: scale(0); } 17% { transform: scale(1.3); } 21%, 90% { transform: scale(1); } 97%, 100% { transform: scale(0); }
+    }
+    @keyframes pop3 {
+      0%, 28% { transform: scale(0); } 34% { transform: scale(1.35); } 39%, 90% { transform: scale(1); } 97%, 100% { transform: scale(0); }
+    }
+    @keyframes ring {
+      0%, 30% { transform: scale(0.5); opacity: 0; } 33% { opacity: 0.85; } 48% { transform: scale(2.4); opacity: 0; } 100% { transform: scale(2.4); opacity: 0; }
+    }
+    @keyframes halo {
+      0%, 32% { opacity: 0; transform: scale(0.8); } 50% { opacity: 0.9; transform: scale(1.5); } 70% { opacity: 0.45; transform: scale(1.2); } 88% { opacity: 0.8; transform: scale(1.5); } 97%, 100% { opacity: 0; transform: scale(0.8); }
+    }
+    @keyframes spark {
+      0% { opacity: 0; } 1% { opacity: 1; } 29% { opacity: 1; } 33%, 100% { opacity: 0; }
+    }
+    @keyframes word {
+      from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: translateX(0); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .trail, .n1, .n2, .dia, .ring, .halo, .spark, .word { animation: none !important; }
+      .trail { stroke-dashoffset: 0; }
+      .n1, .n2, .dia { transform: scale(1); }
+      .ring, .halo, .spark { display: none; }
+    }
+  </style>
+
+  <circle class="halo box" cx="52" cy="16" r="15" fill="url(#halo)"/>
+  <path class="trail" d="M12 50 C 22 50, 22 30, 32 30 S 44 40, 52 16" pathLength="100" fill="none" stroke="url(#g)" stroke-width="5" stroke-linecap="round"/>
+  <circle class="n1 box" cx="12" cy="50" r="7" fill="url(#g)"/>
+  <circle class="n2 box" cx="32" cy="30" r="7" fill="url(#g)"/>
+  <g class="dia box"><rect x="45" y="9" width="14" height="14" rx="3.5" transform="rotate(45 52 16)" fill="url(#g)"/></g>
+  <circle class="ring box" cx="52" cy="16" r="9" fill="none" stroke="#A78BFA" stroke-width="1.6"/>
+  <circle class="spark" r="3" fill="#EDE9FE">
+    <animateMotion dur="6s" repeatCount="indefinite" calcMode="linear" keyPoints="0;1;1" keyTimes="0;0.3;1" path="M12 50 C 22 50, 22 30, 32 30 S 44 40, 52 16"/>
+  </circle>
+
+  <text class="word box" x="78" y="44" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="36" font-weight="700" letter-spacing="-0.5"><tspan fill="#F5F3FF">Trail</tspan><tspan fill="#8B5CF6">spec</tspan></text>
 </svg>
