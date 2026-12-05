@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import yaml from 'js-yaml';
+import { FACTS_HEADING_TEXT, businessSpecName, pick, resolveContentLang } from './content-lang.js';
 import type { MigrationPlan } from './migration-plan.js';
 import { computeDecisionCoverage, writeCoverageReport } from './migration-promote.js';
 import { nextFreeNumber, type MigrationUnit } from './migration-units.js';
@@ -171,6 +172,8 @@ export function materializeMigrationPlan(plan: MigrationPlan, ctx: MaterializeCo
   const storiesDir = path.join(planRepo, 'stories');
   fs.mkdirSync(storiesDir, { recursive: true });
   const stories: string[] = [];
+  const lang = resolveContentLang(planRepo);
+  const specName = businessSpecName(lang);
   for (const s of plan.stories) {
     const existing = findNumbered(storiesDir, `-${s.slug}`);
     const dirName = existing ?? `${pad(nextFreeNumber(storiesDir, ctx.storyBase))}-${s.slug}`;
@@ -180,7 +183,7 @@ export function materializeMigrationPlan(plan: MigrationPlan, ctx: MaterializeCo
     const storyDir = path.join(storiesDir, dirName);
     fs.mkdirSync(storyDir, { recursive: true });
     fs.writeFileSync(
-      path.join(storyDir, 'spec-negocio.md'),
+      path.join(storyDir, specName),
       frontmatter({
         id: dirName,
         title: s.title,
@@ -193,15 +196,15 @@ export function materializeMigrationPlan(plan: MigrationPlan, ctx: MaterializeCo
         [
           `# ${s.title}`,
           '',
-          '## Fatos Confirmados',
+          `## ${pick(lang, FACTS_HEADING_TEXT)}`,
           '',
           bullets(s.confirmed_facts),
           '',
-          '## Suposições / Hipóteses',
+          pick(lang, { pt: '## Suposições / Hipóteses', en: '## Assumptions / Hypotheses' }),
           '',
           bullets(s.assumptions),
           '',
-          '## Perguntas Bloqueantes / Pendências de Curadoria',
+          pick(lang, { pt: '## Perguntas Bloqueantes / Pendências de Curadoria', en: '## Blocking Questions / Curation Pending' }),
           '',
           bullets(s.blocking_questions),
           '',
@@ -209,7 +212,7 @@ export function materializeMigrationPlan(plan: MigrationPlan, ctx: MaterializeCo
         ].join('\n'),
       'utf8'
     );
-    const rel = `stories/${dirName}/spec-negocio.md`;
+    const rel = `stories/${dirName}/${specName}`;
     stories.push(rel);
     addRefs(s.source_files, rel);
   }
@@ -227,7 +230,7 @@ export function materializeMigrationPlan(plan: MigrationPlan, ctx: MaterializeCo
   const rows = files.map((f) => {
     const dests = new Set<string>([f.to]);
     const promoted = f.unit.kind === 'phase' && ctx.promotedUnitIds.has(f.unit.id);
-    if (promoted && f.unit.storyDir) dests.add(`${f.unit.storyDir}/spec-negocio.md`);
+    if (promoted && f.unit.storyDir) dests.add(`${f.unit.storyDir}/${specName}`);
     for (const r of refs.get(f.from) ?? []) dests.add(r);
     const consolidated = promoted || (refs.get(f.from)?.size ?? 0) > 0;
     return { from: f.from, isDoc: f.isDoc, status: consolidated ? 'CONSOLIDADO' : 'PRESERVADO_REFERENCIA', dests: [...dests] };

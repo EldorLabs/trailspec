@@ -11,6 +11,9 @@ import { withAgentSpinner } from '../core/progress.js';
 import { detectStoryStatus, resolveStoryDir, type StoryStatus } from '../core/story-stage.js';
 import { readTrailspecConfig, skillPath } from '../core/template-installer.js';
 import type { AdapterName } from '../core/types.js';
+import { t } from '../core/i18n.js';
+import { BUSINESS_SPEC_NAMES, findSpecFile } from '../core/content-lang.js';
+import { businessSpecName, pick, resolveContentLang, technicalSpecName } from '../core/content-lang.js';
 
 export interface RefineOptions {
   storyPath: string;
@@ -52,10 +55,10 @@ export async function executeRefine(options: RefineOptions): Promise<RefineResul
   if (!skill) {
     const message =
       before.stage === 'ready-to-run'
-        ? `A história ${before.id} está pronta para execução: trailspec run ${storyRel}`
+        ? t(`A história {id} está pronta para execução: trailspec run {storyRel}`, { id: before.id, storyRel: storyRel })
         : before.stage === 'completed'
-          ? `A história ${before.id} já foi concluída (result.yaml). Revise o resultado e promova ADRs.`
-          : `A história ${before.id} requer atenção: ${before.next}`;
+          ? t(`A história {id} já foi concluída (result.yaml). Revise o resultado e promova ADRs.`, { id: before.id })
+          : t(`A história {id} requer atenção: {next}`, { id: before.id, next: before.next });
     return { planRepo, storyDir, readyToRun: before.stage === 'ready-to-run', before, after: before, message };
   }
 
@@ -65,25 +68,45 @@ export async function executeRefine(options: RefineOptions): Promise<RefineResul
   const model = resolveConfiguredModel(adapter, 'standard', config, options.model);
   const verbose = Boolean(options.verbose || process.env.TRAILSPEC_VERBOSE === '1');
 
+  const lang = resolveContentLang(planRepo);
+  const businessSpec = findSpecFile(storyDir, BUSINESS_SPEC_NAMES) ?? businessSpecName(lang);
   const prompt =
     skill === 'scout'
-      ? [
-          `Execute a skill scout (${skillPath(planRepo, 'scout')}) para a história ${storyRel}.`,
-          `A pasta ainda não tem spec-negocio.md: crie ${storyRel}/spec-negocio.md a partir do contexto disponível na pasta, de constitution.md, architecture-map.md e memory-bank/decisions.`,
-          'Separe Fatos Confirmados, Suposições e Perguntas Bloqueantes; não invente regras nem especifique implementação.',
-        ].join(' ')
-      : [
-          `Execute a skill surveyor (${skillPath(planRepo, 'surveyor')}) para a história ${storyRel}.`,
-          `Já existe ${storyRel}/spec-negocio.md. Gere ${storyRel}/spec-tecnica.md e ${storyRel}/handoff.yaml seguindo o contrato do Trailspec.`,
-          before.blockingQuestions > 0
-            ? `Atenção: há ${before.blockingQuestions} pergunta(s) bloqueante(s) na spec de negócio; se impedirem o refinamento, pare e liste-as.`
-            : '',
-        ]
-          .filter(Boolean)
-          .join(' ');
+      ? pick(lang, {
+          pt: [
+            `Execute a skill scout (${skillPath(planRepo, 'scout')}) para a história ${storyRel}.`,
+            `A pasta ainda não tem spec de negócio: crie ${storyRel}/${businessSpec} a partir do contexto disponível na pasta, de constitution.md, architecture-map.md e memory-bank/decisions.`,
+            'Separe Fatos Confirmados, Suposições e Perguntas Bloqueantes; não invente regras nem especifique implementação.',
+          ].join(' '),
+          en: [
+            `Run the scout skill (${skillPath(planRepo, 'scout')}) for the story ${storyRel}.`,
+            `The folder has no business spec yet: create ${storyRel}/${businessSpec} from the context available in the folder, constitution.md, architecture-map.md and memory-bank/decisions.`,
+            'Separate Confirmed Facts, Assumptions and Blocking Questions; do not invent rules or specify the implementation.',
+          ].join(' '),
+        })
+      : pick(lang, {
+          pt: [
+            `Execute a skill surveyor (${skillPath(planRepo, 'surveyor')}) para a história ${storyRel}.`,
+            `Já existe ${storyRel}/${businessSpec}. Gere ${storyRel}/${technicalSpecName(lang)} e ${storyRel}/handoff.yaml seguindo o contrato do Trailspec.`,
+            before.blockingQuestions > 0
+              ? `Atenção: há ${before.blockingQuestions} pergunta(s) bloqueante(s) na spec de negócio; se impedirem o refinamento, pare e liste-as.`
+              : '',
+          ]
+            .filter(Boolean)
+            .join(' '),
+          en: [
+            `Run the surveyor skill (${skillPath(planRepo, 'surveyor')}) for the story ${storyRel}.`,
+            `${storyRel}/${businessSpec} already exists. Generate ${storyRel}/${technicalSpecName(lang)} and ${storyRel}/handoff.yaml following the Trailspec contract.`,
+            before.blockingQuestions > 0
+              ? `Warning: there are ${before.blockingQuestions} blocking question(s) in the business spec; if they prevent refinement, stop and list them.`
+              : '',
+          ]
+            .filter(Boolean)
+            .join(' '),
+        });
 
   const result = await withAgentSpinner(
-    `Refinando ${before.id} (${skill})`,
+    t('Refinando {id} ({skill})', { id: before.id, skill }),
     verbose,
     (onProgress) =>
       executor.execute({
@@ -105,14 +128,14 @@ export async function executeRefine(options: RefineOptions): Promise<RefineResul
 
   if (result.exitCode !== 0) {
     throw new Error(
-      `Agente ${skill} falhou ao refinar ${before.id} (exit ${result.exitCode}): ${result.stderr || result.stdout}`
+      t(`Agente {skill} falhou ao refinar {id} (exit {exitCode}): {v}`, { skill: skill, id: before.id, exitCode: result.exitCode, v: result.stderr || result.stdout })
     );
   }
 
   const after = detectStoryStatus(storyDir);
   const message = result.ideHandoff
-    ? `Modo IDE: execute a skill ${skill} no chat do IDE para ${storyRel} e rode \`trailspec status\` depois.`
-    : `${skill} concluído. Estágio atual: ${after.stage}. Próximo passo: ${after.next}`;
+    ? t(`Modo IDE: execute a skill {skill} no chat do IDE para {storyRel} e rode \`trailspec status\` depois.`, { skill: skill, storyRel: storyRel })
+    : t(`{skill} concluído. Estágio atual: {stage}. Próximo passo: {next}`, { skill: skill, stage: after.stage, next: after.next });
   return {
     planRepo,
     storyDir,

@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { rebuildIndex, resolveControlPlaneRepo } from '../core/memory-index.js';
 import { resolveStoryDir } from '../core/story-stage.js';
+import { t } from '../core/i18n.js';
+import { pick, resolveContentLang } from '../core/content-lang.js';
 
 /**
  * Turns the outcome of a long conversation into searchable memory, so the chat can be
@@ -38,7 +40,7 @@ export interface CheckpointResult {
 export function parseDecisionArg(raw: string): CheckpointDecision {
   const [title, decision, ...rest] = raw.split('::').map((p) => p.trim());
   if (!title || !decision) {
-    throw new Error(`--decision inválida: use "título :: decisão" ou "título :: decisão :: contexto" (recebido: ${raw})`);
+    throw new Error(t(`--decision inválida: use "título :: decisão" ou "título :: decisão :: contexto" (recebido: {raw})`, { raw: raw }));
   }
   const context = rest.join(' :: ').trim();
   return { title, decision, ...(context ? { context } : {}) };
@@ -80,13 +82,14 @@ export function executeCheckpoint(options: CheckpointOptions): CheckpointResult 
   const note = options.note?.trim();
   const decisions = options.decisions ?? [];
   if (!note && decisions.length === 0) {
-    throw new Error('Nada para registrar: informe --note "texto" e/ou --decision "título :: decisão".');
+    throw new Error(t('Nada para registrar: informe --note "texto" e/ou --decision "título :: decisão".'));
   }
   if (note && !options.story) {
-    throw new Error('Para registrar uma nota informe --story <história> (é nela que a nota fica pesquisável).');
+    throw new Error(t('Para registrar uma nota informe --story <história> (é nela que a nota fica pesquisável).'));
   }
   const planRepo = resolveControlPlaneRepo(options.planRepo, options.cwd);
   const now = options.now ?? new Date();
+  const lang = resolveContentLang(planRepo);
   const { day, minute } = stamp(now);
   const result: CheckpointResult = { planRepo, adrs: [], indexed: false };
 
@@ -101,14 +104,14 @@ export function executeCheckpoint(options: CheckpointOptions): CheckpointResult 
         const header = [
           '---',
           `id: ${storyId}`,
-          `title: ${yamlQuote(`Progresso — ${storyId}`)}`,
+          `title: ${yamlQuote(`${pick(lang, { pt: 'Progresso', en: 'Progress' })} — ${storyId}`)}`,
           'status: in-progress',
-          `summary: ${yamlQuote('Checkpoints de conversa: decisões, respostas e próximos passos.')}`,
+          `summary: ${yamlQuote(pick(lang, { pt: 'Checkpoints de conversa: decisões, respostas e próximos passos.', en: 'Conversation checkpoints: decisions, answers and next steps.' }))}`,
           'tags:',
           '  - checkpoint',
           '---',
           '',
-          `# Progresso — ${storyId}`,
+          `# ${pick(lang, { pt: 'Progresso', en: 'Progress' })} — ${storyId}`,
           '',
         ].join('\n');
         fs.writeFileSync(progressPath, header + entry, 'utf8');
@@ -139,14 +142,17 @@ export function executeCheckpoint(options: CheckpointOptions): CheckpointResult 
         '',
         `# ADR-${num}: ${d.title}`,
         '',
-        `- **Data:** ${day}`,
-        `- **Origem:** checkpoint de conversa${storyId ? ` (história \`${storyId}\`)` : ''} — registrado a partir da conversa; revisado por uma pessoa antes de ser aceito.`,
+        `- **${pick(lang, { pt: 'Data', en: 'Date' })}:** ${day}`,
+        pick(lang, {
+          pt: `- **Origem:** checkpoint de conversa${storyId ? ` (história \`${storyId}\`)` : ''} — registrado a partir da conversa; revisado por uma pessoa antes de ser aceito.`,
+          en: `- **Source:** conversation checkpoint${storyId ? ` (story \`${storyId}\`)` : ''} — recorded from the conversation; reviewed by a person before being accepted.`,
+        }),,
         '',
-        '## Contexto',
+        pick(lang, { pt: '## Contexto', en: '## Context' }),
         '',
-        d.context ?? '(não informado)',
+        d.context ?? pick(lang, { pt: '(não informado)', en: '(not provided)' }),
         '',
-        '## Decisão',
+        pick(lang, { pt: '## Decisão', en: '## Decision' }),
         '',
         d.decision,
         '',

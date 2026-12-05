@@ -8,6 +8,7 @@ import {
 } from '../core/memory-index.js';
 import { readTrailspecConfig } from '../core/template-installer.js';
 import { listStories, type StoryStage, type StoryStatus } from '../core/story-stage.js';
+import { t } from '../core/i18n.js';
 
 /** Execution Plane view: local config + ledger (.trailspec/state.json). */
 export function executeStatus(targetDir?: string): {
@@ -39,11 +40,11 @@ export interface StatusResult {
 }
 
 const STAGE_LABEL: Record<StoryStage, string> = {
-  completed: 'Concluídas',
-  'ready-to-run': 'Prontas para `trailspec run`',
-  'needs-technical-spec': 'Aguardando refinamento técnico',
-  'needs-business-spec': 'Aguardando spec de negócio',
-  attention: 'Requer atenção (result parcial/bloqueado)',
+  completed: t('Concluídas'),
+  'ready-to-run': t('Prontas para `trailspec run`'),
+  'needs-technical-spec': t('Aguardando refinamento técnico'),
+  'needs-business-spec': t('Aguardando spec de negócio'),
+  attention: t('Requer atenção (result parcial/bloqueado)'),
 };
 const STAGE_ORDER: StoryStage[] = [
   'ready-to-run',
@@ -97,16 +98,16 @@ export function executePlanStatus(options: StatusOptions = {}): StatusResult {
   const pick = (stage: StoryStage): StoryStatus | undefined => stories.find((s) => s.stage === stage);
   let nextStep: string;
   if (stories.length === 0) {
-    nextStep = 'Nenhuma história ainda: converse com o agente (navigator) ou crie stories/001-<slug>/.';
+    nextStep = t('Nenhuma história ainda: converse com o agente (navigator) ou crie stories/001-<slug>/.');
   } else {
     const target =
       pick('attention') ?? pick('ready-to-run') ?? pick('needs-technical-spec') ?? pick('needs-business-spec');
     nextStep = target
       ? `${target.id}: ${target.next}`
-      : 'Todas as histórias estão concluídas. Defina novas histórias com o navigator.';
+      : t('Todas as histórias estão concluídas. Defina novas histórias com o navigator.');
   }
-  if (!exists) nextStep = `${nextStep} (índice ausente: rode \`trailspec memory index\`)`;
-  else if (stale) nextStep = `${nextStep} (índice desatualizado: rode \`trailspec memory index\`)`;
+  if (!exists) nextStep = t(`{nextStep} (índice ausente: rode \`trailspec memory index\`)`, { nextStep: nextStep });
+  else if (stale) nextStep = t(`{nextStep} (índice desatualizado: rode \`trailspec memory index\`)`, { nextStep: nextStep });
 
   const result: StatusResult = { planRepo, stories, counts, index, nextStep };
   if (!options.silent) render(result);
@@ -116,27 +117,27 @@ export function executePlanStatus(options: StatusOptions = {}): StatusResult {
 function render(r: StatusResult): void {
   clack.intro(`Trailspec status — ${path.basename(r.planRepo)}`);
   if (r.stories.length === 0) {
-    clack.log.info('Nenhuma história em stories/.');
+    clack.log.info(t('Nenhuma história em stories/.'));
   }
   for (const stage of STAGE_ORDER) {
     const list = r.stories.filter((s) => s.stage === stage);
     if (list.length === 0) continue;
     const shown = list.slice(0, 15).map((s) => {
       const flags = [
-        s.hasBusinessSpec ? 'negócio' : '',
-        s.hasTechnicalSpec ? 'técnica' : '',
+        s.hasBusinessSpec ? t('negócio') : '',
+        s.hasTechnicalSpec ? t('técnica') : '',
         s.hasHandoff ? 'handoff' : '',
         s.hasResult ? 'result' : '',
       ].filter(Boolean);
-      const blocked = s.blockingQuestions > 0 ? ` · ${s.blockingQuestions} pergunta(s) bloqueante(s)` : '';
-      return `• ${s.id}  [${flags.join(' → ') || 'sem artefatos'}]${blocked}`;
+      const blocked = s.blockingQuestions > 0 ? t(` · {blockingQuestions} pergunta(s) bloqueante(s)`, { blockingQuestions: s.blockingQuestions }) : '';
+      return `• ${s.id}  [${flags.join(' → ') || t('sem artefatos')}]${blocked}`;
     });
     if (list.length > shown.length) shown.push(`… e mais ${list.length - shown.length}`);
     clack.note(shown.join('\n'), `${STAGE_LABEL[stage]} (${list.length})`);
   }
   const idx = r.index.exists
     ? `${(r.index.sizeBytes / 1024 / 1024).toFixed(1)} MB${r.index.stale ? ' · DESATUALIZADO' : ' · atualizado'}`
-    : 'não existe';
-  clack.log.info(`Índice FTS5: ${idx}`);
-  clack.outro(`Próximo passo: ${r.nextStep}`);
+    : t('não existe');
+  clack.log.info(t(`Índice FTS5: {idx}`, { idx: idx }));
+  clack.outro(t(`Próximo passo: {nextStep}`, { nextStep: r.nextStep }));
 }

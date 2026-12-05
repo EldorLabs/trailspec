@@ -41,6 +41,7 @@ import type {
   PhaseSpec,
   ResultContract,
 } from '../core/types.js';
+import { t } from '../core/i18n.js';
 
 export interface RunOptions {
   storyPath: string;
@@ -65,7 +66,7 @@ export class ScopeViolationError extends Error {
 
   constructor(phaseId: string, violations: string[]) {
     super(
-      `Violação de escopo na fase "${phaseId}". Arquivos alterados fora de allowed_files: ${violations.join(', ')}`
+      t(`Violação de escopo na fase "{phaseId}". Arquivos alterados fora de allowed_files: {violations}`, { phaseId: phaseId, violations: violations.join(', ') })
     );
     this.name = 'ScopeViolationError';
     this.violations = violations;
@@ -276,7 +277,7 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
   const targetRepo = resolveTargetRepoPath(storyDir, planRepo, handoff.target_repo);
 
   if (!fs.existsSync(targetRepo) || !isGitRepository(targetRepo)) {
-    throw new Error(`target_repo inválido ou não é repositório Git: ${targetRepo}`);
+    throw new Error(t(`target_repo inválido ou não é repositório Git: {targetRepo}`, { targetRepo: targetRepo }));
   }
 
   const targetConfig = readTrailspecConfig(targetRepo);
@@ -295,7 +296,7 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
   for (const phase of orderedPhases) {
     const phaseLedger = ledger.phases.find((p) => p.id === phase.id);
     if (!phaseLedger) {
-      throw new Error(`Estado interno inconsistente para fase "${phase.id}".`);
+      throw new Error(t(`Estado interno inconsistente para fase "{id}".`, { id: phase.id }));
     }
 
     phaseLedger.status = 'in_progress';
@@ -333,7 +334,7 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
     if (builderRes.exitCode !== 0) {
       phaseLedger.status = 'failed';
       ledger.status = 'failed';
-      ledger.halt_reason = `Agente ${phase.agent_role} falhou na fase ${phase.id} (exit ${builderRes.exitCode}).`;
+      ledger.halt_reason = t(`Agente {agent_role} falhou na fase {id} (exit {exitCode}).`, { agent_role: phase.agent_role, id: phase.id, exitCode: builderRes.exitCode });
       saveLedger(targetRepo, ledger);
       throw new Error(ledger.halt_reason);
     }
@@ -365,7 +366,7 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
     if (!scope.passed) {
       phaseLedger.status = 'halted';
       ledger.status = 'failed';
-      ledger.halt_reason = `Scope Check falhou na fase "${phase.id}": ${scope.violations.join(', ')}`;
+      ledger.halt_reason = t(`Scope Check falhou na fase "{id}": {violations}`, { id: phase.id, violations: scope.violations.join(', ') });
       saveLedger(targetRepo, ledger);
       throw new ScopeViolationError(phase.id, scope.violations);
     }
@@ -387,7 +388,7 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
         break;
       }
 
-      const compactedError = gateResult.compactedError ?? '(erro desconhecido)';
+      const compactedError = gateResult.compactedError ?? t('(erro desconhecido)');
       writeLastErrorLog(
         targetRepo,
         gateResult.failedCommand ?? 'quality_gate',
@@ -440,7 +441,7 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
       if (fixerRes.exitCode !== 0) {
         phaseLedger.status = 'halted';
         ledger.status = 'failed';
-        ledger.halt_reason = `Agente sentinel falhou (exit ${fixerRes.exitCode}).`;
+        ledger.halt_reason = t(`Agente sentinel falhou (exit {exitCode}).`, { exitCode: fixerRes.exitCode });
         saveLedger(targetRepo, ledger);
         throw new Error(ledger.halt_reason);
       }
@@ -458,7 +459,7 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
       if (!postFixScope.passed) {
         phaseLedger.status = 'halted';
         ledger.status = 'failed';
-        ledger.halt_reason = `Scope Check falhou após sentinel na fase "${phase.id}": ${postFixScope.violations.join(', ')}`;
+        ledger.halt_reason = t(`Scope Check falhou após sentinel na fase "{id}": {violations}`, { id: phase.id, violations: postFixScope.violations.join(', ') });
         saveLedger(targetRepo, ledger);
         throw new ScopeViolationError(phase.id, postFixScope.violations);
       }
@@ -490,7 +491,7 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
     if (requestedChanges) {
       ledger.code_review = 'CHANGES_REQUESTED';
       ledger.status = 'failed';
-      ledger.halt_reason = `Code Review reprovado para ${handoff.story_id}.`;
+      ledger.halt_reason = t(`Code Review reprovado para {story_id}.`, { story_id: handoff.story_id });
       saveLedger(targetRepo, ledger);
       throw new Error(ledger.halt_reason);
     }
@@ -518,7 +519,7 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
 
   if (docRes.exitCode !== 0) {
     ledger.status = 'failed';
-    ledger.halt_reason = `Agente chronicler falhou (exit ${docRes.exitCode}).`;
+    ledger.halt_reason = t(`Agente chronicler falhou (exit {exitCode}).`, { exitCode: docRes.exitCode });
     saveLedger(targetRepo, ledger);
     throw new Error(ledger.halt_reason);
   }
@@ -545,7 +546,7 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
   const evidenceCheck = verifyLedgerEvidences(ledger, handoff);
   if (!evidenceCheck.valid) {
     throw new Error(
-      `Evidências obrigatórias ausentes em state.json:\n- ${evidenceCheck.missing.join('\n- ')}`
+      t(`Evidências obrigatórias ausentes em state.json:\n- {missing}`, { missing: evidenceCheck.missing.join('\n- ') })
     );
   }
 

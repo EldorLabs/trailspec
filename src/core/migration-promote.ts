@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import yaml from 'js-yaml';
+import { businessSpecName, resolveContentLang, technicalSpecName } from './content-lang.js';
 import type { MigrationUnit } from './migration-units.js';
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
@@ -110,7 +111,8 @@ export function promotePhase(planRepo: string, unit: MigrationUnit): boolean {
     source_files: unit.textFiles,
     ...(originalFm ? { original_frontmatter: originalFm } : {}),
   };
-  fs.writeFileSync(path.join(storyDir, 'spec-negocio.md'), withFrontmatter(baseFm, specBody), 'utf8');
+  const lang = resolveContentLang(planRepo);
+  fs.writeFileSync(path.join(storyDir, businessSpecName(lang)), withFrontmatter(baseFm, specBody), 'utf8');
 
   const technical = extractSections(
     specBody,
@@ -118,7 +120,7 @@ export function promotePhase(planRepo: string, unit: MigrationUnit): boolean {
   );
   if (technical) {
     fs.writeFileSync(
-      path.join(storyDir, 'spec-tecnica.md'),
+      path.join(storyDir, technicalSpecName(lang)),
       withFrontmatter(
         {
           ...baseFm,

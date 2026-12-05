@@ -3,6 +3,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import yaml from 'js-yaml';
 import { ensureGitignoreEntry, readTrailspecConfig } from './template-installer.js';
+import { t } from './i18n.js';
 
 export type MemoryDocType = 'constitution' | 'architecture' | 'adr' | 'story' | 'legacy';
 
@@ -274,7 +275,7 @@ export function resolveControlPlaneRepo(
   if (explicitPlanRepo) {
     const resolved = path.resolve(explicitPlanRepo);
     if (!fs.existsSync(resolved)) {
-      throw new Error(`Repositório Control Plane não encontrado: ${resolved}`);
+      throw new Error(t(`Repositório Control Plane não encontrado: {resolved}`, { resolved: resolved }));
     }
     return resolved;
   }
@@ -303,7 +304,7 @@ export function resolveControlPlaneRepo(
   }
 
   throw new Error(
-    'Repositório Control Plane não identificado automaticamente. Informe --plan-repo <path> ou execute dentro de um repositório inicializado pelo Trailspec.'
+    t('Repositório Control Plane não identificado automaticamente. Informe --plan-repo <path> ou execute dentro de um repositório inicializado pelo Trailspec.')
   );
 }
 
@@ -327,7 +328,7 @@ function removeExistingDbFiles(indexPath: string): void {
 export function rebuildIndex(planRepoPath: string): MemoryIndexResult {
   const planRepo = path.resolve(planRepoPath);
   if (!fs.existsSync(planRepo)) {
-    throw new Error(`Repositório Control Plane não encontrado: ${planRepo}`);
+    throw new Error(t(`Repositório Control Plane não encontrado: {planRepo}`, { planRepo: planRepo }));
   }
 
   ensureGitignoreEntry(planRepo, '.trailspec/');
@@ -505,7 +506,7 @@ export function queryMemory(
 ): MemoryQueryResult {
   const planRepo = path.resolve(planRepoPath);
   if (!fs.existsSync(planRepo)) {
-    throw new Error(`Repositório Control Plane não encontrado: ${planRepo}`);
+    throw new Error(t(`Repositório Control Plane não encontrado: {planRepo}`, { planRepo: planRepo }));
   }
 
   const normalizedLimit =

@@ -5,6 +5,7 @@ import {
   type MemoryIndexResult,
   type MemoryQueryResult,
 } from '../core/memory-index.js';
+import { t } from '../core/i18n.js';
 
 export interface MemoryIndexOptions {
   planRepo?: string;
@@ -37,16 +38,16 @@ export function formatMemoryQueryOutput(result: MemoryQueryResult): string {
 
   if (result.rebuiltAutomatically) {
     lines.push(
-      `[trailspec memory] Índice ausente reconstruído automaticamente em ${result.indexPath}.`
+      t(`[trailspec memory] Índice ausente reconstruído automaticamente em {indexPath}.`, { indexPath: result.indexPath })
     );
   }
 
   lines.push(
-    `[trailspec memory] Consulta: "${result.query}" (${result.totalMatches} resultado(s))`
+    t('[trailspec memory] Consulta: "{query}" ({totalMatches} resultado(s))', { query: result.query, totalMatches: result.totalMatches })
   );
 
   if (result.results.length === 0) {
-    lines.push('Nenhum documento correspondente encontrado.');
+    lines.push(t('Nenhum documento correspondente encontrado.'));
     return lines.join('\n');
   }
 

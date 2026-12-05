@@ -6,6 +6,7 @@ import type {
   HandoffContract,
   PhaseSpec,
 } from './types.js';
+import { t } from './i18n.js';
 
 export function getLedgerPath(targetRepo: string): string {
   return path.join(targetRepo, '.trailspec', 'state.json');
@@ -79,37 +80,37 @@ export function verifyLedgerEvidences(
 
   for (const phase of ledger.phases) {
     if (phase.status !== 'passed') {
-      missing.push(`Fase "${phase.id}" não concluída (status: ${phase.status}).`);
+      missing.push(t(`Fase "{id}" não concluída (status: {status}).`, { id: phase.id, status: phase.status }));
     }
     if (!phase.scope_check || !phase.scope_check.passed) {
-      missing.push(`Scope Check da fase "${phase.id}" não aprovado.`);
+      missing.push(t(`Scope Check da fase "{id}" não aprovado.`, { id: phase.id }));
     }
     for (const cmd of phase.acceptance_results) {
       if (cmd.status !== 'PASS') {
-        missing.push(`Acceptance command falhou na fase "${phase.id}": ${cmd.command}`);
+        missing.push(t(`Acceptance command falhou na fase "{id}": {command}`, { id: phase.id, command: cmd.command }));
       }
     }
     if (handoff.quality_gates.secops_check_command) {
       if (!phase.secops_result || phase.secops_result.status !== 'PASS') {
-        missing.push(`SecOps check não aprovado na fase "${phase.id}".`);
+        missing.push(t(`SecOps check não aprovado na fase "{id}".`, { id: phase.id }));
       }
     }
   }
 
   if (handoff.quality_gates.code_review && ledger.code_review !== 'APPROVED') {
-    missing.push(`Code review obrigatório não aprovado (status: ${ledger.code_review}).`);
+    missing.push(t(`Code review obrigatório não aprovado (status: {code_review}).`, { code_review: ledger.code_review }));
   }
 
   if (handoff.documentation.update_files.length > 0 && ledger.documentation_updated.length === 0) {
-    missing.push('Documentação técnica obrigatória não registrada.');
+    missing.push(t('Documentação técnica obrigatória não registrada.'));
   }
 
   if (handoff.documentation.sync_back_to_plan) {
     if (!ledger.result_yaml_written) {
-      missing.push('result.yaml não registrado no Control Plane.');
+      missing.push(t('result.yaml não registrado no Control Plane.'));
     }
     if (!ledger.architecture_map_updated) {
-      missing.push('architecture-map.md não atualizado no Control Plane.');
+      missing.push(t('architecture-map.md não atualizado no Control Plane.'));
     }
   }
 

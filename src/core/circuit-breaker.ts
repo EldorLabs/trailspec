@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { CommandEvidence, PhaseLedgerState } from './types.js';
+import { t } from './i18n.js';
 
 export interface ShellCommandResult {
   command: string;
@@ -111,7 +112,7 @@ export function evaluateCircuitBreakerFailure(
       signature,
       consecutiveSameErrorCount,
       reason:
-        'Travamento detectado no Circuit Breaker: o mesmo erro exato repetiu por 2 vezes consecutivas. Intervenção humana necessária.',
+        t('Travamento detectado no Circuit Breaker: o mesmo erro exato repetiu por 2 vezes consecutivas. Intervenção humana necessária.'),
     };
   }
 
@@ -120,7 +121,7 @@ export function evaluateCircuitBreakerFailure(
       action: 'abort_max_retries',
       signature,
       consecutiveSameErrorCount,
-      reason: `Limite máximo de tentativas (${maxRetries}) atingido no Circuit Breaker. Intervenção humana necessária.`,
+      reason: t(`Limite máximo de tentativas ({maxRetries}) atingido no Circuit Breaker. Intervenção humana necessária.`, { maxRetries: maxRetries }),
     };
   }
 

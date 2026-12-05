@@ -184,6 +184,13 @@ meu-produto-plan/                  meu-produto-code/
 - **Agnóstico** — Claude Code, Gemini, OpenCode ou a CLI que você cadastrar.
 - **Determinístico onde dá** — a IA decide o que precisa de julgamento; o resto é código verificável.
 
+## Idiomas
+
+O Trailspec fala português e inglês.
+
+- **Interface** (menus, mensagens, erros): português quando o idioma do computador é `pt`/`pt-BR`, inglês nos demais casos. Para forçar, use `TRAILSPEC_LANG=pt-BR` ou `TRAILSPEC_LANG=en`.
+- **Conteúdo do projeto** (skills, bloco de instruções, contexto do hook, documentos gerados, `spec-negocio.md` ou `business-spec.md`): definido uma vez pelo `init` em `.trailspec/config.yaml` (`content_language: en | pt-BR`). Para mudar, edite o campo e rode `trailspec doctor --fix`. Os leitores aceitam os dois idiomas, então um plano existente nunca quebra.
+
 ## Status
 
 O Trailspec está em **pré-lançamento (0.1.0)** e já é usado para planejar um produto real. A API de linha de comando

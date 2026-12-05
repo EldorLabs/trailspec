@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { normalizeRepoRelativePath } from './handoff-validator.js';
+import { t } from './i18n.js';
 
 export interface WorkingTreeSnapshot {
   files: Map<string, string>;
@@ -52,7 +53,7 @@ export function ensureFeatureBranch(
   featureBranch: string
 ): void {
   if (!isGitRepository(repoDir)) {
-    throw new Error(`target_repo não é um repositório Git válido: ${repoDir}`);
+    throw new Error(t(`target_repo não é um repositório Git válido: {repoDir}`, { repoDir: repoDir }));
   }
 
   const currentRes = tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], repoDir);

@@ -11,6 +11,7 @@ import type {
   ModelTier,
   TrailspecConfig,
 } from './types.js';
+import { t } from './i18n.js';
 
 export type AgentRole =
   | 'cartographer'
@@ -74,7 +75,7 @@ export function formatTokens(n: number): string {
 
 /** "12.3k entrada / 4.1k saída · ~US$0.12" */
 export function formatUsage(usage: AgentUsage): string {
-  const base = `${formatTokens(usage.inputTokens + usage.cacheReadTokens)} entrada / ${formatTokens(usage.outputTokens)} saída`;
+  const base = t(`{formatTokens} entrada / {formatTokens2} saída`, { formatTokens: formatTokens(usage.inputTokens + usage.cacheReadTokens), formatTokens2: formatTokens(usage.outputTokens) });
   return usage.costUsd !== undefined ? `${base} · ~US$${usage.costUsd.toFixed(2)}` : base;
 }
 
@@ -162,7 +163,7 @@ export function buildAdapterCommand(input: AgentInvocationInput): {
       const tool = findCustomTool(input.adapter, input.cwd, input.planRepo);
       if (!tool) {
         throw new Error(
-          `Ferramenta personalizada "${input.adapter}" não encontrada em .trailspec/config.yaml (custom_tools).`
+          t(`Ferramenta personalizada "{adapter}" não encontrada em .trailspec/config.yaml (custom_tools).`, { adapter: input.adapter })
         );
       }
       const args = [...tool.args];
@@ -198,14 +199,14 @@ export function findCustomTool(
 export function formatAgentContextHeader(input: AgentInvocationInput): string {
   const modelLabel = input.model
     ? `${input.model} (effort: ${input.execEffort} | tier: ${input.modelTier})`
-    : `padrão do CLI (effort: ${input.execEffort} | tier: ${input.modelTier})`;
+    : t(`padrão do CLI (effort: {execEffort} | tier: {modelTier})`, { execEffort: input.execEffort, modelTier: input.modelTier });
 
   return [
     '┌─ Trailspec Agent Execution ──────────────────────────────────────────',
     `│ Agente/Skill:          ${input.role}`,
     `│ Executor:              ${input.adapter}`,
     `│ Modelo / Tier:         ${modelLabel}`,
-    `│ Diretório de Trabalho: ${input.cwd}`,
+    t(`│ Diretório de Trabalho: {cwd}`, { cwd: input.cwd }),
     '└────────────────────────────────────────────────────────────────────',
   ].join('\n');
 }
@@ -247,7 +248,7 @@ function formatClaudeToolUse(
   switch (name) {
     case 'Read':
     case 'read_file':
-      return filePath ? `Lendo arquivo: ${filePath}` : `Lendo arquivo (${name})`;
+      return filePath ? t(`Lendo arquivo: {filePath}`, { filePath: filePath }) : t(`Lendo arquivo ({name})`, { name: name });
     case 'Write':
     case 'Edit':
     case 'MultiEdit':
@@ -255,8 +256,8 @@ function formatClaudeToolUse(
     case 'write_file':
     case 'edit_file':
       return filePath
-        ? `Escrevendo/Editando arquivo: ${filePath}`
-        : `Editando arquivo (${name})`;
+        ? t(`Escrevendo/Editando arquivo: {filePath}`, { filePath: filePath })
+        : t(`Editando arquivo ({name})`, { name: name });
     case 'Glob':
     case 'LS':
     case 'ListDir': {
@@ -264,7 +265,7 @@ function formatClaudeToolUse(
         typeof inp.pattern === 'string'
           ? inp.pattern
           : filePath ?? '.';
-      return `Listando arquivos/diretório: ${target}`;
+      return t(`Listando arquivos/diretório: {target}`, { target: target });
     }
     case 'Grep': {
       const pattern = typeof inp.pattern === 'string' ? inp.pattern : '...';
@@ -366,7 +367,7 @@ export class ClaudeStreamJsonProcessor {
         this.detectedModel = event.model.trim();
       }
       const detectedModel = this.detectedModel ?? 'desconhecido';
-      this.writeLine(`  │ [claude] Sessão iniciada (modelo ativo: ${detectedModel})`);
+      this.writeLine(t(`  │ [claude] Sessão iniciada (modelo ativo: {detectedModel})`, { detectedModel: detectedModel }));
       return;
     }
 
@@ -422,7 +423,7 @@ export class ClaudeStreamJsonProcessor {
               : '';
           if (isError) {
             this.writeLine(
-              `  │ [claude] ⚠ Erro na ferramenta${preview ? `: ${preview}` : ''}`
+              t(`  │ [claude] ⚠ Erro na ferramenta{v}`, { v: preview ? `: ${preview}` : '' })
             );
           } else if (this.verbose && preview) {
             this.writeLine(`  │ [claude:tool_result] ${preview}`);
@@ -450,7 +451,7 @@ export class ClaudeStreamJsonProcessor {
         typeof event.duration_ms === 'number' ? `${event.duration_ms}ms` : null;
       const isError = event.is_error === true;
       const statusIcon = isError ? '✗' : '✓';
-      const statusLabel = isError ? 'Finalizado com erro' : 'Concluído';
+      const statusLabel = isError ? t('Finalizado com erro') : t('Concluído');
       this.writeLine(
         `  │ [claude] ${statusIcon} ${statusLabel}${durationMs ? ` em ${durationMs}` : ''}`
       );
@@ -674,7 +675,7 @@ export class CliAgentExecutor implements AgentExecutor {
           fs.mkdirSync(path.dirname(migrationTaskPath), { recursive: true });
           fs.writeFileSync(
             migrationTaskPath,
-            `# Trailspec Migrate Plan — Tarefa para Antigravity IDE\n\n\`\`\`\n${input.prompt}\n\`\`\`\n`,
+            t(`# Trailspec Migrate Plan — Tarefa para Antigravity IDE\n\n\`\`\`\n{prompt}\n\`\`\`\n`, { prompt: input.prompt }),
             'utf8'
           );
         }
@@ -691,20 +692,20 @@ export class CliAgentExecutor implements AgentExecutor {
         '',
         '================================================================================',
         `[trailspec] MODO ANTIGRAVITY IDE ATIVADO (${input.adapter}):`,
-        `[trailspec] Arquivo de tarefa pronto em:`,
+        t(`[trailspec] Arquivo de tarefa pronto em:`),
         `         ${taskFilePath}`,
         `[trailspec] 1. Abra o projeto no Antigravity IDE.`,
         isBootstrap
-          ? `[trailspec] 2. No chat do Antigravity, execute a skill "cartographer" usando as instruções em .trailspec/bootstrap-task.md.`
+          ? t(`[trailspec] 2. No chat do Antigravity, execute a skill "cartographer" usando as instruções em .trailspec/bootstrap-task.md.`)
           : isMigration
-            ? `[trailspec] 2. No chat do Antigravity, execute a skill "pathfinder" usando as instruções em .trailspec/migration-task.md.`
+            ? t(`[trailspec] 2. No chat do Antigravity, execute a skill "pathfinder" usando as instruções em .trailspec/migration-task.md.`)
             : `[trailspec] 2. No chat do Antigravity, execute a skill "${input.role}" baseando-se em .trailspec/current-task.yaml:`,
         isBootstrap
-          ? `[trailspec] 3. Após o mapeamento, continue com o planejamento e execução das histórias.`
+          ? t(`[trailspec] 3. Após o mapeamento, continue com o planejamento e execução das histórias.`)
           : isMigration
-            ? `[trailspec] 3. Após concluir a migração no IDE, rode "trailspec memory index" para atualizar o índice FTS5.`
-            : `         > Execute a skill ${input.role} respeitando allowed_files e instruções de .trailspec/current-task.yaml\n` +
-              `[trailspec] 3. Após a implementação no IDE, execute novamente "trailspec run" para validar os quality gates.`,
+            ? t(`[trailspec] 3. Após concluir a migração no IDE, rode "trailspec memory index" para atualizar o índice FTS5.`)
+            : t(`         > Execute a skill {role} respeitando allowed_files e instruções de .trailspec/current-task.yaml\n`, { role: input.role }) +
+              t(`[trailspec] 3. Após a implementação no IDE, execute novamente "trailspec run" para validar os quality gates.`),
         '================================================================================',
         '',
       ].join('\n');
@@ -728,9 +729,9 @@ export class CliAgentExecutor implements AgentExecutor {
     // Verifica se o binário realmente existe no PATH
     if (!isBinaryAvailable(command)) {
       const errorMsg =
-        `[trailspec error] CLI "${command}" (${input.adapter}) não foi encontrado no PATH do sistema.\n` +
-        `Certifique-se de que "${command}" está instalado e acessível no terminal (PowerShell/CMD),\n` +
-        `ou reconfigure o executor padrão via "trailspec init".`;
+        t(`[trailspec error] CLI "{command}" ({adapter}) não foi encontrado no PATH do sistema.\n`, { command: command, adapter: input.adapter }) +
+        t(`Certifique-se de que "{command}" está instalado e acessível no terminal (PowerShell/CMD),\n`, { command: command }) +
+        t(`ou reconfigure o executor padrão via "trailspec init".`);
       if (!quiet) {
         process.stderr.write(`\n${errorMsg}\n\n`);
       }
@@ -900,6 +901,6 @@ export function resolveAdapterName(
     return candidate as AdapterName;
   }
   throw new Error(
-    `Adaptador CLI inválido: "${candidate}". Valores suportados: gemini, claude, opencode, ide-manual ou custom:<id> (ferramenta registrada no init).`
+    t(`Adaptador CLI inválido: "{candidate}". Valores suportados: gemini, claude, opencode, ide-manual ou custom:<id> (ferramenta registrada no init).`, { candidate: candidate })
   );
 }

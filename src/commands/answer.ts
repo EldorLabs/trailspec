@@ -2,6 +2,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { resolveControlPlaneRepo } from '../core/memory-index.js';
 import { resolveStoryDir } from '../core/story-stage.js';
+import { t } from '../core/i18n.js';
+import {
+  BLOCKING_HEADING,
+  BUSINESS_SPEC_NAMES,
+  FACTS_HEADING,
+  FACTS_HEADING_TEXT,
+  NONE_PLACEHOLDER,
+  businessSpecName,
+  findSpecFile,
+  pick,
+  resolveContentLang,
+} from '../core/content-lang.js';
 
 export interface BlockingQuestion {
   /** 1-based position in the "Perguntas Bloqueantes" section. */
@@ -25,9 +37,7 @@ export interface AnswerResult {
   statusChanged: boolean;
 }
 
-const BLOCKING_HEADING = /^##\s+Perguntas Bloqueantes[^\n]*$/m;
-const FACTS_HEADING = /^##\s+Fatos Confirmados[^\n]*$/m;
-const PLACEHOLDER = /^\s*[-*]\s+\*?\(?\s*nenhum[^\n]*$/i;
+const PLACEHOLDER = NONE_PLACEHOLDER;
 
 function sectionBounds(text: string, heading: RegExp): { start: number; bodyStart: number; end: number } | null {
   const match = heading.exec(text);
@@ -59,9 +69,9 @@ export function readStorySpec(options: Pick<AnswerOptions, 'storyPath' | 'planRe
 } {
   const planRepo = resolveControlPlaneRepo(options.planRepo, options.cwd);
   const storyDir = resolveStoryDir(options.storyPath, planRepo, options.cwd);
-  const specPath = path.join(storyDir, 'spec-negocio.md');
+  const specPath = path.join(storyDir, findSpecFile(storyDir, BUSINESS_SPEC_NAMES) ?? businessSpecName(resolveContentLang(planRepo)));
   if (!fs.existsSync(specPath)) {
-    throw new Error(`A história ${path.basename(storyDir)} ainda não tem spec-negocio.md.`);
+    throw new Error(t(`A história {basename} ainda não tem spec-negocio.md (nem business-spec.md).`, { basename: path.basename(storyDir) }));
   }
   return { specPath, text: fs.readFileSync(specPath, 'utf8') };
 }
@@ -72,6 +82,7 @@ export function readStorySpec(options: Pick<AnswerOptions, 'storyPath' | 'planRe
  */
 export function executeAnswer(options: AnswerOptions): AnswerResult {
   const { specPath, text } = readStorySpec(options);
+  const lang = resolveContentLang(resolveControlPlaneRepo(options.planRepo, options.cwd));
   const open = listBlockingQuestions(text);
   const answers = options.answers ?? {};
   const answeredIdx = open.filter((q) => (answers[q.index] ?? '').trim() !== '');
@@ -84,11 +95,11 @@ export function executeAnswer(options: AnswerOptions): AnswerResult {
 
   // 1) rewrite the blocking section
   const blocking = sectionBounds(out, BLOCKING_HEADING)!;
-  const newBlocking = `\n\n${(keep.length ? keep.map((q) => `- ${q.text}`) : ['- *(nenhum registrado)*']).join('\n')}\n\n`;
+  const newBlocking = `\n\n${(keep.length ? keep.map((q) => `- ${q.text}`) : [pick(lang, { pt: '- *(nenhum registrado)*', en: '- *(none recorded)*' })]).join('\n')}\n\n`;
   out = out.slice(0, blocking.bodyStart) + newBlocking + out.slice(blocking.end);
 
   // 2) add facts (create the section when missing)
-  const facts = answeredIdx.map((q) => `- Decisão do PO: ${q.text} → ${answers[q.index]!.trim()}`);
+  const facts = answeredIdx.map((q) => `- ${pick(lang, { pt: 'Decisão do PO', en: 'PO decision' })}: ${q.text} → ${answers[q.index]!.trim()}`);
   const factsBounds = sectionBounds(out, FACTS_HEADING);
   if (factsBounds) {
     const existing = out
@@ -99,7 +110,7 @@ export function executeAnswer(options: AnswerOptions): AnswerResult {
     out = out.slice(0, factsBounds.bodyStart) + body + out.slice(factsBounds.end);
   } else {
     const at = sectionBounds(out, BLOCKING_HEADING)!.start;
-    out = `${out.slice(0, at)}## Fatos Confirmados\n\n${facts.join('\n')}\n\n${out.slice(at)}`;
+    out = `${out.slice(0, at)}## ${pick(lang, FACTS_HEADING_TEXT)}\n\n${facts.join('\n')}\n\n${out.slice(at)}`;
   }
 
   // 3) unblock when nothing is left

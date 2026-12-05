@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { rebuildIndex, resolveControlPlaneRepo } from '../core/memory-index.js';
+import { t } from '../core/i18n.js';
 
 /**
  * ADR lifecycle (proposed → accepted | deprecated). Normally driven by the `navigator` skill
@@ -74,9 +75,9 @@ function findAdr(planRepo: string, ref: string): AdrInfo {
   const wanted = ref.trim().replace(/^adr-/i, '');
   const byNumber = /^\d+$/.test(wanted) ? all.filter((a) => Number(a.number) === Number(wanted)) : [];
   const matches = byNumber.length > 0 ? byNumber : all.filter((a) => path.basename(a.file).includes(wanted.toLowerCase()));
-  if (matches.length === 0) throw new Error(`ADR não encontrado: ${ref}`);
+  if (matches.length === 0) throw new Error(t(`ADR não encontrado: {ref}`, { ref: ref }));
   if (matches.length > 1) {
-    throw new Error(`Referência ambígua "${ref}": ${matches.map((a) => a.number).join(', ')}. Use o número.`);
+    throw new Error(t(`Referência ambígua "{ref}": {matches}. Use o número.`, { ref: ref, matches: matches.map((a) => a.number).join(', ') }));
   }
   return matches[0]!;
 }
@@ -87,7 +88,7 @@ export function setAdrStatus(ref: string, status: AdrStatus, options: AdrOptions
   const absPath = path.join(planRepo, adr.file);
   const text = fs.readFileSync(absPath, 'utf8');
   if (!/^---\r?\n[\s\S]*?\r?\n---/.test(text) || !/^status:.*$/m.test(frontmatterOf(text))) {
-    throw new Error(`${adr.file} não tem frontmatter com "status:"; edite manualmente.`);
+    throw new Error(t(`{file} não tem frontmatter com "status:"; edite manualmente.`, { file: adr.file }));
   }
   const fmEnd = text.indexOf('\n---', 3);
   const head = text.slice(0, fmEnd).replace(/^status:.*$/m, `status: ${status}`);

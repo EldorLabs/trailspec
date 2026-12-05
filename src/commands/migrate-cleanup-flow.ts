@@ -1,5 +1,6 @@
 import * as clack from '@clack/prompts';
 import { executeMigrateCleanup, type CleanupResult } from './migrate-plan.js';
+import { t } from '../core/i18n.js';
 
 export interface CleanupFlowOptions {
   planRepo?: string | undefined;
@@ -21,7 +22,7 @@ export async function runMigrateCleanupFlow(
   const log = options.log ?? ((m: string) => console.log(m));
   if (options.interactiveOnly && !options.yes && !process.stdout.isTTY) {
     log(
-      '[trailspec migrate-plan] Originais mantidos (terminal não interativo). Higienize com `trailspec migrate-plan --cleanup --yes`.'
+      t('[trailspec migrate-plan] Originais mantidos (terminal não interativo). Higienize com `trailspec migrate-plan --cleanup --yes`.')
     );
     return null;
   }
@@ -31,17 +32,17 @@ export async function runMigrateCleanupFlow(
       if (options.yes) return true;
       const mb = (bytes / 1024 / 1024).toFixed(1);
       const answer = await clack.confirm({
-        message: `Higienizar: arquivar ${files} arquivo(s) antigo(s) (${mb} MB) em ${zipPath} e REMOVER as pastas/arquivos originais? (desfazer: trailspec migrate-plan --rollback)`,
+        message: t(`Higienizar: arquivar {files} arquivo(s) antigo(s) ({mb} MB) em {zipPath} e REMOVER as pastas/arquivos originais? (desfazer: trailspec migrate-plan --rollback)`, { files: files, mb: mb, zipPath: zipPath }),
         initialValue: true,
       });
       return answer === true;
     },
   });
   if (cleanup.aborted) {
-    log('[trailspec migrate-plan] Originais mantidos. Higienize depois com `trailspec migrate-plan --cleanup`.');
+    log(t('[trailspec migrate-plan] Originais mantidos. Higienize depois com `trailspec migrate-plan --cleanup`.'));
   } else {
     log(
-      `[trailspec migrate-plan] Higienização concluída: ${cleanup.filesArchived} arquivo(s) arquivado(s) e verificado(s) em ${cleanup.zipPath}; ${cleanup.filesRemoved} original(is) removido(s). Rollback: trailspec migrate-plan --rollback`
+      t(`[trailspec migrate-plan] Higienização concluída: {filesArchived} arquivo(s) arquivado(s) e verificado(s) em {zipPath}; {filesRemoved} original(is) removido(s). Rollback: trailspec migrate-plan --rollback`, { filesArchived: cleanup.filesArchived, zipPath: cleanup.zipPath, filesRemoved: cleanup.filesRemoved })
     );
   }
   return cleanup;

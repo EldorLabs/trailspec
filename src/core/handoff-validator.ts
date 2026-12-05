@@ -7,12 +7,13 @@ import type {
   HandoffContract,
   PhaseSpec,
 } from './types.js';
+import { t } from './i18n.js';
 
 export class HandoffValidationError extends Error {
   public readonly issues: string[];
 
   constructor(issues: string[]) {
-    super(`Validação do handoff.yaml falhou:\n- ${issues.join('\n- ')}`);
+    super(t(`Validação do handoff.yaml falhou:\n- {issues}`, { issues: issues.join('\n- ') }));
     this.name = 'HandoffValidationError';
     this.issues = issues;
   }
@@ -56,7 +57,7 @@ export function resolveHandoffPath(storyOrHandoffPath: string): {
 export function parseAndValidateHandoff(handoffFilePath: string): HandoffContract {
   if (!fs.existsSync(handoffFilePath)) {
     throw new HandoffValidationError([
-      `Arquivo handoff.yaml não encontrado em: ${handoffFilePath}`,
+      t(`Arquivo handoff.yaml não encontrado em: {handoffFilePath}`, { handoffFilePath: handoffFilePath }),
     ]);
   }
 
@@ -66,7 +67,7 @@ export function parseAndValidateHandoff(handoffFilePath: string): HandoffContrac
     parsed = yaml.load(rawContent, { schema: yaml.JSON_SCHEMA });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    throw new HandoffValidationError([`YAML inválido: ${message}`]);
+    throw new HandoffValidationError([t(`YAML inválido: {message}`, { message: message })]);
   }
 
   return validateHandoffObject(parsed);
@@ -80,31 +81,31 @@ export function validateHandoffObject(data: unknown): HandoffContract {
   }
 
   if (!isNonEmptyString(data.version)) {
-    issues.push('Campo obrigatório "version" ausente ou vazio.');
+    issues.push(t('Campo obrigatório "version" ausente ou vazio.'));
   }
   if (!isNonEmptyString(data.story_id)) {
-    issues.push('Campo obrigatório "story_id" ausente ou vazio.');
+    issues.push(t('Campo obrigatório "story_id" ausente ou vazio.'));
   }
   if (!isNonEmptyString(data.target_repo)) {
-    issues.push('Campo obrigatório "target_repo" ausente ou vazio.');
+    issues.push(t('Campo obrigatório "target_repo" ausente ou vazio.'));
   }
   if (!isNonEmptyString(data.base_branch)) {
-    issues.push('Campo obrigatório "base_branch" ausente ou vazio.');
+    issues.push(t('Campo obrigatório "base_branch" ausente ou vazio.'));
   }
   if (!isNonEmptyString(data.feature_branch)) {
-    issues.push('Campo obrigatório "feature_branch" ausente ou vazio.');
+    issues.push(t('Campo obrigatório "feature_branch" ausente ou vazio.'));
   }
 
   const rawSlice = data.context_slice;
   if (!isRecord(rawSlice)) {
-    issues.push('Campo obrigatório "context_slice" deve ser um objeto.');
+    issues.push(t('Campo obrigatório "context_slice" deve ser um objeto.'));
   } else {
     if (!isNonEmptyString(rawSlice.summary)) {
-      issues.push('Campo obrigatório "context_slice.summary" ausente ou vazio.');
+      issues.push(t('Campo obrigatório "context_slice.summary" ausente ou vazio.'));
     }
     if (!isStringArray(rawSlice.architectural_constraints)) {
       issues.push(
-        'Campo obrigatório "context_slice.architectural_constraints" deve ser uma lista de strings.'
+        t('Campo obrigatório "context_slice.architectural_constraints" deve ser uma lista de strings.')
       );
     }
     if (
@@ -134,7 +135,7 @@ export function validateHandoffObject(data: unknown): HandoffContract {
 
   const phases: PhaseSpec[] = [];
   if (!Array.isArray(data.phases) || data.phases.length === 0) {
-    issues.push('Campo obrigatório "phases" deve ser uma lista não vazia.');
+    issues.push(t('Campo obrigatório "phases" deve ser uma lista não vazia.'));
   } else {
     const seenIds = new Set<string>();
     const fileOwnerPhase = new Map<string, string>();
@@ -147,7 +148,7 @@ export function validateHandoffObject(data: unknown): HandoffContract {
 
       const phaseId = isNonEmptyString(rawPhase.id) ? rawPhase.id.trim() : `phases[${idx}]`;
       if (!isNonEmptyString(rawPhase.id)) {
-        issues.push(`phases[${idx}].id é obrigatório.`);
+        issues.push(t(`phases[{idx}].id é obrigatório.`, { idx: idx }));
       } else if (seenIds.has(phaseId)) {
         issues.push(`ID de fase duplicado: "${phaseId}".`);
       } else {
@@ -155,16 +156,16 @@ export function validateHandoffObject(data: unknown): HandoffContract {
       }
 
       if (!isNonEmptyString(rawPhase.name)) {
-        issues.push(`phases[${idx}].name é obrigatório.`);
+        issues.push(t(`phases[{idx}].name é obrigatório.`, { idx: idx }));
       }
       if (!isNonEmptyString(rawPhase.agent_role)) {
-        issues.push(`phases[${idx}].agent_role é obrigatório.`);
+        issues.push(t(`phases[{idx}].agent_role é obrigatório.`, { idx: idx }));
       }
       if (!isNonEmptyString(rawPhase.file_affinity_group)) {
-        issues.push(`phases[${idx}].file_affinity_group é obrigatório.`);
+        issues.push(t(`phases[{idx}].file_affinity_group é obrigatório.`, { idx: idx }));
       }
       if (!isNonEmptyString(rawPhase.instructions)) {
-        issues.push(`phases[${idx}].instructions é obrigatório.`);
+        issues.push(t(`phases[{idx}].instructions é obrigatório.`, { idx: idx }));
       }
 
       let execEffort: ExecEffort = 'needs-judgment';
@@ -175,7 +176,7 @@ export function validateHandoffObject(data: unknown): HandoffContract {
           rawPhase.exec_effort !== 'needs-judgment'
         ) {
           issues.push(
-            `phases[${idx}].exec_effort inválido: "${String(rawPhase.exec_effort)}". Use "mechanical", "standard" ou "needs-judgment".`
+            t(`phases[{idx}].exec_effort inválido: "{String}". Use "mechanical", "standard" ou "needs-judgment".`, { idx: idx, String: String(rawPhase.exec_effort) })
           );
         } else {
           execEffort = rawPhase.exec_effort;
@@ -183,20 +184,20 @@ export function validateHandoffObject(data: unknown): HandoffContract {
       }
 
       if (!isStringArray(rawPhase.allowed_files) || rawPhase.allowed_files.length === 0) {
-        issues.push(`phases[${idx}].allowed_files deve ser uma lista não vazia.`);
+        issues.push(t(`phases[{idx}].allowed_files deve ser uma lista não vazia.`, { idx: idx }));
       } else {
         for (const rawFile of rawPhase.allowed_files) {
           const normalized = normalizeRepoRelativePath(rawFile);
           if (!normalized || normalized.startsWith('..')) {
             issues.push(
-              `phases[${idx}].allowed_files contém caminho inválido: "${rawFile}".`
+              t(`phases[{idx}].allowed_files contém caminho inválido: "{rawFile}".`, { idx: idx, rawFile: rawFile })
             );
             continue;
           }
           const existingOwner = fileOwnerPhase.get(normalized);
           if (existingOwner && existingOwner !== phaseId) {
             issues.push(
-              `Violação de File-Affinity: arquivo "${normalized}" aparece em fases distintas ("${existingOwner}" e "${phaseId}").`
+              t(`Violação de File-Affinity: arquivo "{normalized}" aparece em fases distintas ("{existingOwner}" e "{phaseId}").`, { normalized: normalized, existingOwner: existingOwner, phaseId: phaseId })
             );
           } else {
             fileOwnerPhase.set(normalized, phaseId);
@@ -253,7 +254,7 @@ export function validateHandoffObject(data: unknown): HandoffContract {
             issues.push(`Fase "${phase.id}" depende de fase inexistente "${dep}".`);
           }
           if (dep === phase.id) {
-            issues.push(`Fase "${phase.id}" não pode depender de si mesma.`);
+            issues.push(t(`Fase "{id}" não pode depender de si mesma.`, { id: phase.id }));
           }
         }
       }
@@ -269,10 +270,10 @@ export function validateHandoffObject(data: unknown): HandoffContract {
 
   const rawGates = data.quality_gates;
   if (!isRecord(rawGates)) {
-    issues.push('Campo obrigatório "quality_gates" deve ser um objeto.');
+    issues.push(t('Campo obrigatório "quality_gates" deve ser um objeto.'));
   } else {
     if (typeof rawGates.code_review !== 'boolean') {
-      issues.push('Campo obrigatório "quality_gates.code_review" deve ser booleano.');
+      issues.push(t('Campo obrigatório "quality_gates.code_review" deve ser booleano.'));
     }
     if (
       rawGates.secops_check_command !== undefined &&
@@ -287,20 +288,20 @@ export function validateHandoffObject(data: unknown): HandoffContract {
       rawGates.max_retries > 3
     ) {
       issues.push(
-        '"quality_gates.max_retries" deve ser um inteiro entre 1 e 3 (limite determinístico do Circuit Breaker).'
+        t('"quality_gates.max_retries" deve ser um inteiro entre 1 e 3 (limite determinístico do Circuit Breaker).')
       );
     }
   }
 
   const rawDocs = data.documentation;
   if (!isRecord(rawDocs)) {
-    issues.push('Campo obrigatório "documentation" deve ser um objeto.');
+    issues.push(t('Campo obrigatório "documentation" deve ser um objeto.'));
   } else {
     if (!isStringArray(rawDocs.update_files)) {
-      issues.push('Campo obrigatório "documentation.update_files" deve ser uma lista de strings.');
+      issues.push(t('Campo obrigatório "documentation.update_files" deve ser uma lista de strings.'));
     }
     if (typeof rawDocs.sync_back_to_plan !== 'boolean') {
-      issues.push('Campo obrigatório "documentation.sync_back_to_plan" deve ser booleano.');
+      issues.push(t('Campo obrigatório "documentation.sync_back_to_plan" deve ser booleano.'));
     }
   }
 
@@ -355,7 +356,7 @@ export function orderPhasesTopologically(phases: PhaseSpec[]): PhaseSpec[] {
   function visit(phaseId: string): void {
     if (visited.has(phaseId)) return;
     if (visiting.has(phaseId)) {
-      throw new Error(`Ciclo de dependências detectado envolvendo a fase "${phaseId}".`);
+      throw new Error(t(`Ciclo de dependências detectado envolvendo a fase "{phaseId}".`, { phaseId: phaseId }));
     }
     visiting.add(phaseId);
     const phase = byId.get(phaseId);

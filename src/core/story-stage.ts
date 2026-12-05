@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import yaml from 'js-yaml';
+import { t } from './i18n.js';
+import { BUSINESS_SPEC_NAMES, TECHNICAL_SPEC_NAMES, findSpecFile } from './content-lang.js';
 
 /**
  * Deterministic stage detection for a story folder, from the presence of artifacts:
@@ -48,19 +50,20 @@ function readFrontmatterStatus(file: string): string | undefined {
 
 function countBlockingQuestions(file: string): number {
   const text = fs.readFileSync(file, 'utf8');
-  const m = /^##\s+Perguntas Bloqueantes[^\n]*\n([\s\S]*?)(?=^##\s|(?![\s\S]))/im.exec(text);
+  const m = /^##\s+(?:Perguntas Bloqueantes|Blocking Questions)[^\n]*\n([\s\S]*?)(?=^##\s|(?![\s\S]))/im.exec(text);
   if (!m) return 0;
   return m[1]!
     .split(/\r?\n/)
-    .filter((l) => /^\s*[-*]\s+\S/.test(l) && !/nenhum/i.test(l)).length;
+    .filter((l) => /^\s*[-*]\s+\S/.test(l) && !/nenhum|\bnone\b/i.test(l)).length;
 }
 
 export function detectStoryStatus(storyDir: string): StoryStatus {
   const dir = path.resolve(storyDir);
   const id = path.basename(dir);
   const has = (name: string): boolean => fs.existsSync(path.join(dir, name));
-  const hasBusinessSpec = has('spec-negocio.md');
-  const hasTechnicalSpec = has('spec-tecnica.md');
+  const businessSpecFile = findSpecFile(dir, BUSINESS_SPEC_NAMES);
+  const hasBusinessSpec = businessSpecFile !== undefined;
+  const hasTechnicalSpec = findSpecFile(dir, TECHNICAL_SPEC_NAMES) !== undefined;
   const hasHandoff = has('handoff.yaml');
   const hasResult = has('result.yaml');
 
@@ -73,25 +76,25 @@ export function detectStoryStatus(storyDir: string): StoryStatus {
       /* unreadable result is reported as attention below */
     }
   }
-  const specStatus = hasBusinessSpec ? readFrontmatterStatus(path.join(dir, 'spec-negocio.md')) : undefined;
-  const fm = hasBusinessSpec ? readFrontmatter(path.join(dir, 'spec-negocio.md')) : {};
+  const specStatus = hasBusinessSpec ? readFrontmatterStatus(path.join(dir, businessSpecFile!)) : undefined;
+  const fm = hasBusinessSpec ? readFrontmatter(path.join(dir, businessSpecFile!)) : {};
   const title = typeof fm.title === 'string' ? fm.title : undefined;
   const summary = typeof fm.summary === 'string' ? fm.summary : undefined;
-  const blockingQuestions = hasBusinessSpec ? countBlockingQuestions(path.join(dir, 'spec-negocio.md')) : 0;
+  const blockingQuestions = hasBusinessSpec ? countBlockingQuestions(path.join(dir, businessSpecFile!)) : 0;
 
   let stage: StoryStage;
   let next: string;
   if (hasBusinessSpec && !hasResult && (specStatus === 'done' || specStatus === 'completed')) {
     // Delivered work carried over from the previous planning (no result.yaml): already done.
     stage = 'completed';
-    next = 'Nada a fazer: história já entregue.';
+    next = t('Nada a fazer: história já entregue.');
   } else if (hasResult) {
     if (resultStatus === 'completed' || resultStatus === 'done') {
       stage = 'completed';
-      next = 'Revisar result.yaml, promover decisões a ADRs e marcar a story como done.';
+      next = t('Revisar result.yaml, promover decisões a ADRs e marcar a story como done.');
     } else {
       stage = 'attention';
-      next = `result.yaml com status "${resultStatus ?? 'desconhecido'}": resolver as pendências e rodar novamente.`;
+      next = t(`result.yaml com status "{v}": resolver as pendências e rodar novamente.`, { v: resultStatus ?? 'desconhecido' });
     }
   } else if (hasHandoff) {
     stage = 'ready-to-run';
@@ -102,7 +105,7 @@ export function detectStoryStatus(storyDir: string): StoryStatus {
   } else if (hasBusinessSpec) {
     stage = 'needs-technical-spec';
     next = blockingQuestions > 0
-      ? `Responder ${blockingQuestions} pergunta(s) bloqueante(s) e então trailspec refine stories/${id}`
+      ? t(`Responder {blockingQuestions} pergunta(s) bloqueante(s) e então trailspec refine stories/{id}`, { blockingQuestions: blockingQuestions, id: id })
       : `trailspec refine stories/${id} (surveyor)`;
   } else {
     stage = 'needs-business-spec';
@@ -129,7 +132,7 @@ export function detectStoryStatus(storyDir: string): StoryStatus {
 /** Folders that only hold preserved legacy files (no spec/handoff/result) are archive, not work items. */
 export function isLegacyOnlyStory(storyDir: string): boolean {
   const has = (name: string): boolean => fs.existsSync(path.join(storyDir, name));
-  return !['spec-negocio.md', 'spec-tecnica.md', 'handoff.yaml', 'result.yaml'].some(has) &&
+  return ![...BUSINESS_SPEC_NAMES, ...TECHNICAL_SPEC_NAMES, 'handoff.yaml', 'result.yaml'].some(has) &&
     fs.existsSync(path.join(storyDir, 'legacy'));
 }
 
@@ -154,5 +157,5 @@ export function resolveStoryDir(storyPath: string, planRepo: string, cwd = proce
   for (const c of candidates) {
     if (fs.existsSync(c) && fs.statSync(c).isDirectory()) return c;
   }
-  throw new Error(`História não encontrada: ${storyPath} (procurado em ${candidates.join(', ')})`);
+  throw new Error(t(`História não encontrada: {storyPath} (procurado em {candidates})`, { storyPath: storyPath, candidates: candidates.join(', ') }));
 }

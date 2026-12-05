@@ -35,6 +35,7 @@ import { executePlanStatus, executeStatus } from './commands/status.js';
 import { executeValidate } from './commands/validate.js';
 import { readTrailspecConfig } from './core/template-installer.js';
 import type { AdapterName, PlaneRole, SkillTarget } from './core/types.js';
+import { t } from './core/i18n.js';
 
 function parseTargetsOption(raw?: string): SkillTarget[] | undefined {
   if (!raw) return undefined;
@@ -47,7 +48,7 @@ function parseTargetsOption(raw?: string): SkillTarget[] | undefined {
     if (item === 'agent' || item === 'claude' || item === 'opencode') {
       valid.push(item);
     } else {
-      throw new Error(`Target de skills inválido: "${item}". Use: agent, claude, opencode.`);
+      throw new Error(t(`Target de skills inválido: "{item}". Use: agent, claude, opencode.`, { item: item }));
     }
   }
   return valid;
@@ -62,7 +63,7 @@ export function buildProgram(): Command {
       'Protocolo aberto e CLI local-first separando Control Plane (*-plan) de Execution Plane (*-code).'
     )
     .version('0.1.0')
-    .option('--verbose', 'Exibe logs brutos completos da execução dos agentes no terminal');
+    .option('--verbose', t('Exibe logs brutos completos da execução dos agentes no terminal'));
 
   const isVerboseEnabled = (): boolean =>
     Boolean(program.opts<{ verbose?: boolean }>().verbose);
@@ -76,15 +77,15 @@ export function buildProgram(): Command {
   program
     .command('init')
     .description(
-      'Assistente interativo ou via flags para configurar Control Plane e Execution Plane de forma não-destrutiva.'
+      t('Assistente interativo ou via flags para configurar Control Plane e Execution Plane de forma não-destrutiva.')
     )
-    .option('--role <role>', 'Papel único (modo legado): control-plane | execution-plane')
-    .option('--plan-repo <path>', 'Caminho do repositório Control Plane (com --role execution-plane)')
-    .option('--plan-dir <path>', 'Caminho do repositório Control Plane (setup dual sem interatividade)')
-    .option('--code-dir <path>', 'Caminho do repositório Execution Plane (setup dual sem interatividade)')
-    .option('--dir <path>', 'Diretório alvo (padrão: diretório atual)')
-    .option('--adapter <adapter>', 'Adaptador CLI padrão: gemini | claude | opencode')
-    .option('--targets <list>', 'Alvos de skills separados por vírgula: agent,claude,opencode')
+    .option('--role <role>', t('Papel único (modo legado): control-plane | execution-plane'))
+    .option('--plan-repo <path>', t('Caminho do repositório Control Plane (com --role execution-plane)'))
+    .option('--plan-dir <path>', t('Caminho do repositório Control Plane (setup dual sem interatividade)'))
+    .option('--code-dir <path>', t('Caminho do repositório Execution Plane (setup dual sem interatividade)'))
+    .option('--dir <path>', t('Diretório alvo (padrão: diretório atual)'))
+    .option('--adapter <adapter>', t('Adaptador CLI padrão: gemini | claude | opencode'))
+    .option('--targets <list>', t('Alvos de skills separados por vírgula: agent,claude,opencode'))
     .option('--bootstrap', 'Executa trailspec bootstrap ao final do setup dual')
     .action(async (opts: {
       role?: string;
@@ -102,7 +103,7 @@ export function buildProgram(): Command {
       if (opts.role) {
         if (opts.role !== 'control-plane' && opts.role !== 'execution-plane') {
           throw new Error(
-            `Role inválido: "${opts.role}". Use "control-plane" ou "execution-plane".`
+            t(`Role inválido: "{role}". Use "control-plane" ou "execution-plane".`, { role: opts.role })
           );
         }
         const result = executeInit({
@@ -113,7 +114,7 @@ export function buildProgram(): Command {
           ...(adapter ? { adapter } : {}),
         });
         console.log(
-          `[trailspec init] Papel "${result.role}" configurado em ${result.targetDir} (${result.installedSkills.length} arquivos de skills instalados).`
+          t(`[trailspec init] Papel "{role}" configurado em {targetDir} ({installedSkills} arquivos de skills instalados).`, { role: result.role, targetDir: result.targetDir, installedSkills: result.installedSkills.length })
         );
         if (result.detectedStack && result.detectedStack.manifests.length > 0) {
           console.log(
@@ -130,7 +131,7 @@ export function buildProgram(): Command {
             );
           } else {
             console.log(
-              `[trailspec init] Detectados ${result.legacyPlanFiles.length} arquivo(s) legado(s) no Control Plane. Execute \`trailspec migrate-plan --plan-repo "${result.targetDir}"\` para adequar a documentação.`
+              t(`[trailspec init] Detectados {legacyPlanFiles} arquivo(s) legado(s) no Control Plane. Execute \`trailspec migrate-plan --plan-repo "{targetDir}"\` para adequar a documentação.`, { legacyPlanFiles: result.legacyPlanFiles.length, targetDir: result.targetDir })
             );
           }
         }
@@ -140,7 +141,7 @@ export function buildProgram(): Command {
       if (opts.planDir || opts.codeDir) {
         if (!opts.planDir || !opts.codeDir) {
           throw new Error(
-            'Para setup dual não-interativo, informe ambas as flags --plan-dir <path> e --code-dir <path>.'
+            t('Para setup dual não-interativo, informe ambas as flags --plan-dir <path> e --code-dir <path>.')
           );
         }
         const dual = executeDualInit({
@@ -150,7 +151,7 @@ export function buildProgram(): Command {
           ...(adapter ? { adapter } : {}),
         });
         console.log(
-          `[trailspec init] Setup dual concluído:\n- Control Plane: ${dual.planResult.targetDir}\n- Execution Plane: ${dual.codeResult.targetDir}`
+          t(`[trailspec init] Setup dual concluído:\n- Control Plane: {targetDir}\n- Execution Plane: {targetDir2}`, { targetDir: dual.planResult.targetDir, targetDir2: dual.codeResult.targetDir })
         );
         if (dual.codeResult.detectedStack && dual.codeResult.detectedStack.manifests.length > 0) {
           console.log(
@@ -191,10 +192,10 @@ export function buildProgram(): Command {
   program
     .command('bootstrap')
     .description(
-      'Executa o Cartographer em modo read-only para mapear um repositório existente e gerar constitution.md + architecture-map.md.'
+      t('Executa o Cartographer em modo read-only para mapear um repositório existente e gerar constitution.md + architecture-map.md.')
     )
-    .option('--code-repo <path>', 'Caminho do repositório Execution Plane (padrão: diretório atual)')
-    .option('--plan-repo <path>', 'Caminho do repositório Control Plane')
+    .option('--code-repo <path>', t('Caminho do repositório Execution Plane (padrão: diretório atual)'))
+    .option('--plan-repo <path>', t('Caminho do repositório Control Plane'))
     .option('--adapter <adapter>', 'Adaptador CLI: gemini | claude | opencode')
     .option('--model <model>', 'Modelo a usar (sobrescreve .trailspec/config.yaml)')
     .action(async (opts: { codeRepo?: string; planRepo?: string; adapter?: string; model?: string }) => {
@@ -206,7 +207,7 @@ export function buildProgram(): Command {
         ...(isVerboseEnabled() ? { verbose: true } : {}),
       });
       console.log(
-        `[trailspec bootstrap] Concluído via ${result.adapter}. Gerados:\n- ${result.constitutionPath}\n- ${result.architectureMapPath}`
+        t(`[trailspec bootstrap] Concluído via {adapter}. Gerados:\n- {constitutionPath}\n- {architectureMapPath}`, { adapter: result.adapter, constitutionPath: result.constitutionPath, architectureMapPath: result.architectureMapPath })
       );
       if (result.logPath) {
         console.log(`[trailspec bootstrap] Log completo salvo em: ${result.logPath}`);
@@ -215,7 +216,7 @@ export function buildProgram(): Command {
 
   program
     .command('hook')
-    .description('Hooks determinísticos para agentes (uso interno). Eventos: user-prompt, session-start.')
+    .description(t('Hooks determinísticos para agentes (uso interno). Eventos: user-prompt, session-start.'))
     .argument('<event>', 'Evento do hook (user-prompt | session-start)')
     .action(async (event: string) => {
       if (event !== 'user-prompt' && event !== 'session-start') {
@@ -235,11 +236,11 @@ export function buildProgram(): Command {
 
   program
     .command('checkpoint')
-    .description('Registra na memória o resultado de uma conversa (nota na história e/ou ADR proposto) para poder limpar o chat (/clear) sem perder nada.')
-    .option('--story <história>', 'História que recebe a nota (pasta em stories/)')
-    .option('--note <texto>', 'Resumo do que foi decidido, respondido e os próximos passos')
-    .option('--decision <título::decisão[::contexto]>', 'Decisão a registrar como ADR proposto (repetível)', (v: string, prev: string[] = []) => [...prev, v])
-    .option('--plan-repo <path>', 'Caminho do repositório Control Plane')
+    .description(t('Registra na memória o resultado de uma conversa (nota na história e/ou ADR proposto) para poder limpar o chat (/clear) sem perder nada.'))
+    .option(t('--story <história>'), t('História que recebe a nota (pasta em stories/)'))
+    .option('--note <texto>', t('Resumo do que foi decidido, respondido e os próximos passos'))
+    .option(t('--decision <título::decisão[::contexto]>'), t('Decisão a registrar como ADR proposto (repetível)'), (v: string, prev: string[] = []) => [...prev, v])
+    .option('--plan-repo <path>', t('Caminho do repositório Control Plane'))
     .action((opts: { story?: string; note?: string; decision?: string[]; planRepo?: string }) => {
       const result = executeCheckpoint({
         planRepo: opts.planRepo,
@@ -249,20 +250,20 @@ export function buildProgram(): Command {
       });
       if (result.progressPath) console.log(`[trailspec checkpoint] Nota registrada em ${result.progressPath}`);
       for (const adr of result.adrs) console.log(`[trailspec checkpoint] ADR proposto: ${adr} (revisar e aceitar)`);
-      console.log('[trailspec checkpoint] Memória reindexada. Já é seguro usar /clear.');
+      console.log(t('[trailspec checkpoint] Memória reindexada. Já é seguro usar /clear.'));
     });
 
   const adrCommand = program
     .command('adr')
-    .description('Ciclo de vida dos ADRs (normalmente acionado pela skill navigator após sua confirmação).');
+    .description(t('Ciclo de vida dos ADRs (normalmente acionado pela skill navigator após sua confirmação).'));
   adrCommand
     .command('list')
-    .description('Lista os ADRs (use --status proposed para os que aguardam revisão).')
+    .description(t('Lista os ADRs (use --status proposed para os que aguardam revisão).'))
     .option('--status <status>', 'Filtra por status (proposed | accepted | deprecated | superseded)')
-    .option('--plan-repo <path>', 'Caminho do repositório Control Plane')
+    .option('--plan-repo <path>', t('Caminho do repositório Control Plane'))
     .action((opts: { status?: string; planRepo?: string }) => {
       const adrs = listAdrs({ planRepo: opts.planRepo, status: opts.status });
-      if (adrs.length === 0) console.log('[trailspec adr] Nenhum ADR encontrado.');
+      if (adrs.length === 0) console.log(t('[trailspec adr] Nenhum ADR encontrado.'));
       for (const a of adrs) console.log(`${a.number} [${a.status}] ${a.title}${a.summary ? ` — ${a.summary}` : ''}`);
     });
   for (const [name, status, label] of [
@@ -271,24 +272,24 @@ export function buildProgram(): Command {
   ] as const) {
     adrCommand
       .command(`${name} <adr>`)
-      .description(`${label} o ADR (número ou parte do nome) e reindexa a memória.`)
-      .option('--plan-repo <path>', 'Caminho do repositório Control Plane')
+      .description(t(`{label} o ADR (número ou parte do nome) e reindexa a memória.`, { label: label }))
+      .option('--plan-repo <path>', t('Caminho do repositório Control Plane'))
       .action((adr: string, opts: { planRepo?: string }) => {
         const r = setAdrStatus(adr, status, { planRepo: opts.planRepo });
-        console.log(`[trailspec adr] ADR-${r.number}: ${r.previous} → ${r.status} (${r.file}). Memória reindexada.`);
+        console.log(t(`[trailspec adr] ADR-{number}: {previous} → {status} ({file}). Memória reindexada.`, { number: r.number, previous: r.previous, status: r.status, file: r.file }));
       });
   }
 
   program
     .command('answer')
     .description(
-      'Responde as perguntas bloqueantes de uma história: viram fatos confirmados e, sem pendências, a história sai de blocked.'
+      t('Responde as perguntas bloqueantes de uma história: viram fatos confirmados e, sem pendências, a história sai de blocked.')
     )
-    .argument('<story-path>', 'Pasta da história (ex: stories/100-lancamento)')
-    .option('--plan-repo <path>', 'Caminho do repositório Control Plane')
+    .argument('<story-path>', t('Pasta da história (ex: stories/100-lancamento)'))
+    .option('--plan-repo <path>', t('Caminho do repositório Control Plane'))
     .option(
       '--answer <n=texto...>',
-      'Resposta à pergunta n (repetível). Sem esta opção, pergunta interativamente.'
+      t('Resposta à pergunta n (repetível). Sem esta opção, pergunta interativamente.')
     )
     .action(async (storyPath: string, opts: { planRepo?: string; answer?: string[] }) => {
       const base = { storyPath, ...(opts.planRepo ? { planRepo: opts.planRepo } : {}) };
@@ -296,38 +297,38 @@ export function buildProgram(): Command {
       for (const item of opts.answer ?? []) {
         const at = item.indexOf('=');
         const n = Number(item.slice(0, at));
-        if (at < 1 || !Number.isInteger(n)) throw new Error(`Formato inválido em --answer: "${item}" (use n=texto).`);
+        if (at < 1 || !Number.isInteger(n)) throw new Error(t(`Formato inválido em --answer: "{item}" (use n=texto).`, { item: item }));
         answers[n] = item.slice(at + 1);
       }
       if (!opts.answer?.length) {
         const { text } = readStorySpec(base);
         const questions = listBlockingQuestions(text);
         if (questions.length === 0) {
-          console.log('[trailspec answer] Nenhuma pergunta bloqueante em aberto.');
+          console.log(t('[trailspec answer] Nenhuma pergunta bloqueante em aberto.'));
           return;
         }
         if (!process.stdout.isTTY) {
           console.log(questions.map((q) => `${q.index}. ${q.text}`).join('\n'));
-          console.log('[trailspec answer] Use --answer "n=texto" para responder em modo não interativo.');
+          console.log(t('[trailspec answer] Use --answer "n=texto" para responder em modo não interativo.'));
           return;
         }
         for (const q of questions) {
-          const reply = await clack.text({ message: `${q.index}. ${q.text}`, placeholder: '(Enter para deixar em aberto)' });
+          const reply = await clack.text({ message: `${q.index}. ${q.text}`, placeholder: t('(Enter para deixar em aberto)') });
           if (clack.isCancel(reply)) return;
           if (String(reply ?? '').trim()) answers[q.index] = String(reply);
         }
       }
       const result = executeAnswer({ ...base, answers });
       console.log(
-        `[trailspec answer] ${result.answered} resposta(s) registrada(s); ${result.remaining} pergunta(s) em aberto${result.statusChanged ? '; história desbloqueada (status: ready)' : ''}.`
+        t(`[trailspec answer] {answered} resposta(s) registrada(s); {remaining} pergunta(s) em aberto{v}.`, { answered: result.answered, remaining: result.remaining, v: result.statusChanged ? t('; história desbloqueada (status: ready)') : '' })
       );
     });
 
   program
     .command('doctor')
-    .description('Verifica a instalação do Trailspec (skills, instruções, hook, binários, índice); --fix corrige.')
-    .option('--dir <path>', 'Diretório do repositório (padrão: diretório atual)')
-    .option('--fix', 'Corrige o que for corrigível, de forma não destrutiva')
+    .description(t('Verifica a instalação do Trailspec (skills, instruções, hook, binários, índice); --fix corrige.'))
+    .option('--dir <path>', t('Diretório do repositório (padrão: diretório atual)'))
+    .option('--fix', t('Corrige o que for corrigível, de forma não destrutiva'))
     .action((opts: { dir?: string; fix?: boolean }) => {
       const result = executeDoctor({
         ...(opts.dir ? { dir: opts.dir } : {}),
@@ -339,10 +340,10 @@ export function buildProgram(): Command {
   program
     .command('refine')
     .description(
-      'Aciona automaticamente scout ou surveyor conforme os artefatos da história.'
+      t('Aciona automaticamente scout ou surveyor conforme os artefatos da história.')
     )
-    .argument('<story-path>', 'Pasta da história (ex: stories/001-checkout)')
-    .option('--plan-repo <path>', 'Caminho do repositório Control Plane')
+    .argument('<story-path>', t('Pasta da história (ex: stories/001-checkout)'))
+    .option('--plan-repo <path>', t('Caminho do repositório Control Plane'))
     .option('--adapter <adapter>', 'Adaptador CLI: gemini | claude | opencode | ide-manual')
     .option('--model <model>', 'Modelo a usar (sobrescreve .trailspec/config.yaml)')
     .action(async (storyPath: string, opts: { planRepo?: string; adapter?: string; model?: string }) => {
@@ -360,20 +361,20 @@ export function buildProgram(): Command {
   program
     .command('migrate-plan')
     .description(
-      'Inventaria documentação legada no Control Plane e normaliza para o padrão Trailspec via skill pathfinder.'
+      t('Inventaria documentação legada no Control Plane e normaliza para o padrão Trailspec via skill pathfinder.')
     )
-    .option('--plan-repo <path>', 'Caminho do repositório Control Plane')
+    .option('--plan-repo <path>', t('Caminho do repositório Control Plane'))
     .option('--adapter <adapter>', 'Adaptador CLI: gemini | claude | opencode | ide-manual')
     .option('--model <model>', 'Modelo a usar (sobrescreve .trailspec/config.yaml)')
     .option('--restart', 'Ignora o estado salvo e o migration-plan.yaml existente; a IA preenche o contrato novamente')
-    .option('--no-promote', 'Não promove sem agente as fases executadas que já seguem o padrão Spec')
+    .option('--no-promote', t('Não promove sem agente as fases executadas que já seguem o padrão Spec'))
     .option(
       '--cleanup',
-      'Após migração completa: gera .trailspec/backup.zip, verifica e remove os arquivos legados originais'
+      t('Após migração completa: gera .trailspec/backup.zip, verifica e remove os arquivos legados originais')
     )
-    .option('--no-cleanup', 'Não arquiva/remove os originais ao final da migração (padrão: pergunta e higieniza)')
-    .option('--rollback', 'Restaura os arquivos legados originais a partir de .trailspec/backup.zip')
-    .option('--yes', 'Não pede confirmação ao higienizar os originais (--cleanup ou ao final da migração)')
+    .option('--no-cleanup', t('Não arquiva/remove os originais ao final da migração (padrão: pergunta e higieniza)'))
+    .option('--rollback', t('Restaura os arquivos legados originais a partir de .trailspec/backup.zip'))
+    .option('--yes', t('Não pede confirmação ao higienizar os originais (--cleanup ou ao final da migração)'))
     .action(
       async (opts: {
         planRepo?: string;
@@ -390,7 +391,7 @@ export function buildProgram(): Command {
             ...(opts.planRepo ? { planRepo: opts.planRepo } : {}),
           });
           console.log(
-            `[trailspec migrate-plan] Rollback concluído: ${rb.filesRestored} arquivo(s) restaurado(s) de ${rb.zipPath}.`
+            t(`[trailspec migrate-plan] Rollback concluído: {filesRestored} arquivo(s) restaurado(s) de {zipPath}.`, { filesRestored: rb.filesRestored, zipPath: rb.zipPath })
           );
           return;
         }
@@ -417,29 +418,29 @@ export function buildProgram(): Command {
         });
         if (result.ideHandoff) {
           console.log(
-            `[trailspec migrate-plan] Modo IDE ativado. Inventário preparado em: ${result.migrationTaskPath}`
+            t(`[trailspec migrate-plan] Modo IDE ativado. Inventário preparado em: {migrationTaskPath}`, { migrationTaskPath: result.migrationTaskPath })
           );
         } else if (result.materialized) {
           const m = result.materialized;
           console.log(
-            `[trailspec migrate-plan] ${m.filesPreserved} arquivo(s) preservado(s) em legacy/ · ${m.consolidatedFiles} consolidado(s) · ${m.conflicts} conflito(s) para curadoria. Relatório: ${result.migrationReportPath}`
+            t(`[trailspec migrate-plan] {filesPreserved} arquivo(s) preservado(s) em legacy/ · {consolidatedFiles} consolidado(s) · {conflicts} conflito(s) para curadoria. Relatório: {migrationReportPath}`, { filesPreserved: m.filesPreserved, consolidatedFiles: m.consolidatedFiles, conflicts: m.conflicts, migrationReportPath: result.migrationReportPath })
           );
           console.log(
-            `[trailspec migrate-plan] Decisões: ${m.decisionSources} fonte(s) detectada(s), ${m.decisionSourcesWithoutAdr} sem ADR (continuam pesquisáveis como "legacy"; ver migration-coverage.md).`
+            t(`[trailspec migrate-plan] Decisões: {decisionSources} fonte(s) detectada(s), {decisionSourcesWithoutAdr} sem ADR (continuam pesquisáveis como "legacy"; ver migration-coverage.md).`, { decisionSources: m.decisionSources, decisionSourcesWithoutAdr: m.decisionSourcesWithoutAdr })
           );
           console.log(
-            `[trailspec migrate-plan] Contrato: ${m.planPath} (edite e rode novamente para rematerializar sem agente).`
+            t(`[trailspec migrate-plan] Contrato: {planPath} (edite e rode novamente para rematerializar sem agente).`, { planPath: m.planPath })
           );
         } else {
           console.log(
-            `[trailspec migrate-plan] Concluído via ${result.adapter} (${result.legacyFiles.length} arquivo(s) legado(s) inventariado(s)).`
+            t(`[trailspec migrate-plan] Concluído via {adapter} ({legacyFiles} arquivo(s) legado(s) inventariado(s)).`, { adapter: result.adapter, legacyFiles: result.legacyFiles.length })
           );
         }
         if (result.logPath) {
           console.log(`[trailspec migrate-plan] Log completo salvo em: ${result.logPath}`);
         }
         console.log(
-          `[trailspec memory] Índice FTS5 atualizado em ${result.indexResult.indexPath}: ${result.indexResult.indexedCount} documento(s).`
+          t(`[trailspec memory] Índice FTS5 atualizado em {indexPath}: {indexedCount} documento(s).`, { indexPath: result.indexResult.indexPath, indexedCount: result.indexResult.indexedCount })
         );
         if (result.materialized && opts.cleanup !== false) {
           await runCleanup(true);
@@ -450,18 +451,18 @@ export function buildProgram(): Command {
   program
     .command('validate')
     .description('Valida o schema do handoff.yaml e as regras de File-Affinity Scheduling.')
-    .argument('<story-path>', 'Caminho da pasta da história ou do arquivo handoff.yaml')
+    .argument('<story-path>', t('Caminho da pasta da história ou do arquivo handoff.yaml'))
     .action((storyPath: string) => {
       const result = executeValidate(storyPath);
       console.log(
-        `[trailspec validate] OK: ${result.handoff.story_id} (${result.orderedPhases.length} fases válidas, max_retries=${result.handoff.quality_gates.max_retries}).`
+        t(`[trailspec validate] OK: {story_id} ({orderedPhases} fases válidas, max_retries={max_retries}).`, { story_id: result.handoff.story_id, orderedPhases: result.orderedPhases.length, max_retries: result.handoff.quality_gates.max_retries })
       );
     });
 
   program
     .command('run')
-    .description('Executa o ciclo completo determinístico de uma história a partir do handoff.yaml.')
-    .argument('<story-path>', 'Caminho da pasta da história ou do arquivo handoff.yaml')
+    .description(t('Executa o ciclo completo determinístico de uma história a partir do handoff.yaml.'))
+    .argument('<story-path>', t('Caminho da pasta da história ou do arquivo handoff.yaml'))
     .option('--adapter <adapter>', 'Adaptador CLI: gemini | claude | opencode')
     .option('--model <model>', 'Modelo a usar (sobrescreve .trailspec/config.yaml)')
     .action(async (storyPath: string, opts: { adapter?: string; model?: string }) => {
@@ -472,7 +473,7 @@ export function buildProgram(): Command {
         ...(isVerboseEnabled() ? { verbose: true } : {}),
       });
       console.log(
-        `[trailspec run] História "${result.storyId}" concluída na branch "${result.featureBranch}".`
+        t(`[trailspec run] História "{storyId}" concluída na branch "{featureBranch}".`, { storyId: result.storyId, featureBranch: result.featureBranch })
       );
       if (result.resultYamlPath) {
         console.log(`[trailspec run] Result gravado em: ${result.resultYamlPath}`);
@@ -482,11 +483,11 @@ export function buildProgram(): Command {
   program
     .command('status')
     .description(
-      'Control Plane: estágio de cada história, índice FTS5 e próximo passo (sem LLM). Execution Plane: configuração e Ledger.'
+      t('Control Plane: estágio de cada história, índice FTS5 e próximo passo (sem LLM). Execution Plane: configuração e Ledger.')
     )
-    .option('--plan-repo <path>', 'Caminho do repositório Control Plane')
-    .option('--dir <path>', 'Diretório alvo (padrão: diretório atual)')
-    .option('--json', 'Saída JSON (somente visão Execution Plane)')
+    .option('--plan-repo <path>', t('Caminho do repositório Control Plane'))
+    .option('--dir <path>', t('Diretório alvo (padrão: diretório atual)'))
+    .option('--json', t('Saída JSON (somente visão Execution Plane)'))
     .action((opts: { planRepo?: string; dir?: string; json?: boolean }) => {
       const dir = path.resolve(opts.dir ?? process.cwd());
       const isControlPlane = Boolean(opts.planRepo) || readTrailspecConfig(dir)?.role === 'control-plane';
@@ -502,29 +503,29 @@ export function buildProgram(): Command {
   const memoryCmd = program
     .command('memory')
     .description(
-      'Indexa e consulta o índice efêmero FTS5 (<plan-repo>/.trailspec/index.db) do Control Plane.'
+      t('Indexa e consulta o índice efêmero FTS5 (<plan-repo>/.trailspec/index.db) do Control Plane.')
     );
 
   memoryCmd
     .command('index')
-    .description('Reconstrói .trailspec/index.db a partir dos arquivos Markdown do Control Plane.')
-    .option('--plan-repo <path>', 'Caminho do repositório Control Plane')
+    .description(t('Reconstrói .trailspec/index.db a partir dos arquivos Markdown do Control Plane.'))
+    .option('--plan-repo <path>', t('Caminho do repositório Control Plane'))
     .action((opts: { planRepo?: string }) => {
       const result = executeMemoryIndex({
         ...(opts.planRepo ? { planRepo: opts.planRepo } : {}),
       });
       console.log(
-        `[trailspec memory] Índice reconstruído em ${result.indexPath}: ${result.indexedCount} documento(s) indexado(s) (constitution=${result.countsByType.constitution}, architecture=${result.countsByType.architecture}, adr=${result.countsByType.adr}).`
+        t(`[trailspec memory] Índice reconstruído em {indexPath}: {indexedCount} documento(s) indexado(s) (constitution={constitution}, architecture={architecture}, adr={adr}).`, { indexPath: result.indexPath, indexedCount: result.indexedCount, constitution: result.countsByType.constitution, architecture: result.countsByType.architecture, adr: result.countsByType.adr })
       );
     });
 
   memoryCmd
     .command('query')
-    .description('Busca documentos relevantes no índice FTS5 retornando apenas metadados e trechos.')
+    .description(t('Busca documentos relevantes no índice FTS5 retornando apenas metadados e trechos.'))
     .argument('<term>', 'Termos de busca (ex: "jwt auth")')
-    .option('--limit <n>', 'Número máximo de resultados (padrão: 5)', '5')
-    .option('--json', 'Retorna saída estruturada em JSON enxuto')
-    .option('--plan-repo <path>', 'Caminho do repositório Control Plane')
+    .option('--limit <n>', t('Número máximo de resultados (padrão: 5)'), '5')
+    .option('--json', t('Retorna saída estruturada em JSON enxuto'))
+    .option('--plan-repo <path>', t('Caminho do repositório Control Plane'))
     .action(
       (
         term: string,
@@ -532,7 +533,7 @@ export function buildProgram(): Command {
       ) => {
         const parsedLimit = opts.limit ? Number.parseInt(opts.limit, 10) : 5;
         if (!Number.isFinite(parsedLimit) || parsedLimit < 1) {
-          throw new Error(`Valor inválido para --limit: "${opts.limit}". Informe um inteiro >= 1.`);
+          throw new Error(t(`Valor inválido para --limit: "{limit}". Informe um inteiro >= 1.`, { limit: String(opts.limit) }));
         }
         const result = executeMemoryQuery({
           term,

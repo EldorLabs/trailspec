@@ -5,6 +5,8 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 ## [Não lançado]
 
 ### Adicionado
+- Suporte multilíngue. **Interface:** menus, mensagens, avisos e erros aparecem em português quando o idioma do computador é `pt`/`pt-BR` e em inglês nos demais casos (ordem: `TRAILSPEC_LANG`, `LC_ALL`, `LC_MESSAGES`, `LANG`, `LANGUAGE`, idioma do sistema). **Conteúdo do projeto:** `content_language` (`pt-BR` ou `en`) em `.trailspec/config.yaml`, definido no `init`, escolhe skills, bloco de instruções, template de ADR, contexto do hook, prompts e documentos gerados. Projetos antigos sem o campo continuam em português. Para mudar o idioma do conteúdo, edite o campo e rode `trailspec doctor --fix`.
+- Leitores aceitam os dois idiomas: `business-spec.md` / `spec-negocio.md`, `technical-spec.md` / `spec-tecnica.md` e os títulos `Confirmed Facts` / `Fatos Confirmados`, `Blocking Questions` / `Perguntas Bloqueantes`.
 - `trailspec adr list|accept|deprecate`: ciclo de vida dos ADRs. A skill `navigator` apresenta os propostos e só aceita depois da confirmação do usuário; o hook avisa quantos aguardam revisão.
 - `trailspec checkpoint`: grava o resultado de uma conversa na memória (nota na história e ADR `proposed`) para limpar o chat sem perder nada; a skill `navigator` o usa.
 - Hook `SessionStart` (`trailspec hook session-start`) reinicia o controle por sessão após `/clear`, compactação ou retomada.
@@ -24,6 +26,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - Licença MIT (`LICENSE`).
 
 ### Alterado
+- Skills movidas para `templates/skills/<idioma>/` (`pt-BR` e `en`) e template de ADR para `adr-template.<idioma>.md`.
 - O hook `UserPromptSubmit` não repete mais o contexto completo a cada mensagem: envia o bloco completo na primeira mensagem, quando o estado muda ou a cada 12 mensagens, e depois só um lembrete e a memória nova (cerca de 64% menos texto em 20 mensagens).
 - Skills renomeadas com tema de expedição: `navigator`, `cartographer`, `scout`, `surveyor`, `trailblazer`, `warden`, `sentinel`, `chronicler` e `pathfinder`.
 - No Claude Code, as skills são instaladas no formato `<nome>/SKILL.md`, o único que ele descobre.

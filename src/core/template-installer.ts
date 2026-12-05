@@ -5,6 +5,8 @@ import yaml from 'js-yaml';
 import { defaultAdapterModels } from './agent-adapter.js';
 import { ensureClaudeHooks } from './claude-hooks.js';
 import type { AdapterName, CustomTool, PlaneRole, SkillTarget, TrailspecConfig } from './types.js';
+import { t } from './i18n.js';
+import { pick, resolveContentLang, type ContentLang } from './content-lang.js';
 
 // ---------------------------------------------------------------------------
 // Instruction file content per tool
@@ -41,6 +43,36 @@ O usuário **nunca precisa digitar o nome de uma skill**: escolha a skill pela i
 - **Nunca grave código-fonte** neste repositório; apenas Markdown, YAML e ADRs.
 `.trimStart();
 
+export const CONTROL_PLANE_INSTRUCTION_BLOCK_EN = `
+## Trailspec Control Plane
+
+- **Role:** Planning, refinement and architectural decisions (ADRs).
+- **Skills installed in** \`.agent/skills/\`, \`.claude/skills/\` and \`.opencode/skills/\`.
+- **Main flow:** scout → surveyor → (via CLI) trailspec run <story-path>.
+
+### Automatic State-Based Routing
+
+The user **never has to type a skill name**: pick the skill from the intent and the story's artifacts (\`stories/<id>/\`) and activate it automatically.
+
+| User intent | Skill activated |
+|---|---|
+| Open conversation, progress questions ("where are we?", "what is left?"), ideas, creating or prioritizing stories | \`navigator\` |
+| Specify/refine a story that **has no** business spec (\`business-spec.md\` or \`spec-negocio.md\`) yet | \`scout\` |
+| Move forward/refine a story that **has** a business spec but **no** \`handoff.yaml\` | \`surveyor\` |
+| Story with a ready \`handoff.yaml\` | Tell the user to run \`trailspec run stories/<id>\` |
+
+- When unsure about the state, run \`trailspec status\` (deterministic, no LLM cost); to run the next refinement directly, \`trailspec refine stories/<id>\`.
+- Skills live in \`.agent/skills/\`, \`.claude/skills/\` or \`.opencode/skills/\`, depending on the tool in use.
+- **Never require** the user to say a skill's technical name to start the flow.
+- **Memory first:** for any project information (decisions, rules, history, state, "why"), run \`trailspec memory query "<terms>" --json\` BEFORE answering, with 2–3 different terms if the first search returns little. Use \`grep\`/direct file reads only as a fallback when the query returns nothing useful. For progress, run \`trailspec status\`.
+- **Answer about the product**, not about Trailspec: do not mention migration, folders, story ids or commands unless the user asks.
+- **Never write source code** in this repository; only Markdown, YAML and ADRs.
+`.trimStart();
+
+export function controlPlaneInstructionBlock(lang: ContentLang): string {
+  return lang === 'en' ? CONTROL_PLANE_INSTRUCTION_BLOCK_EN : CONTROL_PLANE_INSTRUCTION_BLOCK;
+}
+
 /**
  * Which instruction file(s) to write per SkillTarget in a given role.
  * Returns a map of relative filename → 'created' | 'preserved'.
@@ -72,7 +104,8 @@ export function instructionFilesForTargets(targets: SkillTarget[]): string[] {
 export function writeInstructionFile(
   targetDir: string,
   role: PlaneRole,
-  target: SkillTarget
+  target: SkillTarget,
+  lang: ContentLang = resolveContentLang(targetDir)
 ): Record<string, 'created' | 'appended' | 'updated'> {
   if (role !== 'control-plane') return {};
 
@@ -90,7 +123,7 @@ export function writeInstructionFile(
     // Marked block: added when missing, refreshed on later runs; user content stays untouched.
     result[fileName] = appendTrailspecBlockNonDestructive(
       filePath,
-      CONTROL_PLANE_INSTRUCTION_BLOCK,
+      controlPlaneInstructionBlock(lang),
       `# ${fileName}`
     );
   }
@@ -137,7 +170,7 @@ export function resolveTemplatesDir(): string {
     if (parent === dir) break;
     dir = parent;
   }
-  throw new Error('Diretório templates/skills não encontrado na instalação do @eldorlabs/trailspec.');
+  throw new Error(t('Diretório templates/skills não encontrado na instalação do @eldorlabs/trailspec.'));
 }
 
 /** Relative (POSIX) path of an installed skill, whichever tool it was installed for. */
@@ -161,7 +194,7 @@ export function installCustomTools(
   instructionBlock?: string
 ): Record<string, string> {
   const actions: Record<string, string> = {};
-  const skillsSourceDir = path.join(resolveTemplatesDir(), 'skills');
+  const skillsSourceDir = skillsSourceFor(resolveContentLang(repoDir));
   for (const tool of tools) {
     const destDir = path.join(repoDir, tool.skills_dir);
     fs.mkdirSync(destDir, { recursive: true });
@@ -172,7 +205,7 @@ export function installCustomTools(
     if (role === 'control-plane' || instructionBlock) {
       actions[tool.instruction_file] = appendTrailspecBlockNonDestructive(
         path.join(repoDir, tool.instruction_file),
-        instructionBlock ?? CONTROL_PLANE_INSTRUCTION_BLOCK,
+        instructionBlock ?? controlPlaneInstructionBlock(resolveContentLang(repoDir)),
         `# ${tool.instruction_file}`
       );
     }
@@ -183,10 +216,10 @@ export function installCustomTools(
 export function installSkillsForRole(
   targetRepo: string,
   role: PlaneRole,
-  targets: SkillTarget[] = ['agent', 'claude', 'opencode']
+  targets: SkillTarget[] = ['agent', 'claude', 'opencode'],
+  lang: ContentLang = resolveContentLang(targetRepo)
 ): string[] {
-  const templatesDir = resolveTemplatesDir();
-  const skillsSourceDir = path.join(templatesDir, 'skills');
+  const skillsSourceDir = skillsSourceFor(lang);
   const skillFiles = SKILLS_BY_ROLE[role];
   const installedPaths: string[] = [];
 
@@ -196,7 +229,7 @@ export function installSkillsForRole(
     for (const fileName of skillFiles) {
       const src = path.join(skillsSourceDir, fileName);
       if (!fs.existsSync(src)) {
-        throw new Error(`Template de skill ausente: ${src}`);
+        throw new Error(t('Template de skill ausente: {src}', { src }));
       }
       if (target === 'claude') {
         // Claude Code only discovers skills as <name>/SKILL.md; flat .md files are ignored.
@@ -219,11 +252,19 @@ export function installSkillsForRole(
   return installedPaths;
 }
 
-export function installAdrTemplate(targetRepo: string): 'created' | 'preserved' {
+/** Folder with the skill files of a content language (`templates/skills/<en|pt-BR>`). */
+export function skillsSourceFor(lang: ContentLang): string {
+  return path.join(resolveTemplatesDir(), 'skills', lang);
+}
+
+export function installAdrTemplate(
+  targetRepo: string,
+  lang: ContentLang = resolveContentLang(targetRepo)
+): 'created' | 'preserved' {
   const templatesDir = resolveTemplatesDir();
-  const src = path.join(templatesDir, 'adr-template.md');
+  const src = path.join(templatesDir, `adr-template.${lang}.md`);
   if (!fs.existsSync(src)) {
-    throw new Error(`Template de ADR ausente: ${src}`);
+    throw new Error(t('Template de ADR ausente: {src}', { src }));
   }
   const content = fs.readFileSync(src, 'utf8');
   const dest = path.join(targetRepo, 'memory-bank', 'decisions', '_template.md');
@@ -312,6 +353,8 @@ export interface ControlPlaneBaseOptions {
   customTools?: CustomTool[];
   adapter?: TrailspecConfig['default_adapter'];
   preserveExistingConfig?: boolean;
+  /** Language of generated docs/skills; default: existing config, else the user's locale. */
+  contentLanguage?: ContentLang;
 }
 
 /**
@@ -325,6 +368,7 @@ export function ensureControlPlaneBase(
 ): { fileActions: Record<string, string>; installedSkills: string[] } {
   const resolvedDir = path.resolve(targetDir);
   const priorConfig = readTrailspecConfig(resolvedDir);
+  const lang: ContentLang = options.contentLanguage ?? resolveContentLang(resolvedDir);
   const adapterTarget = adapterToTarget(options.adapter ?? priorConfig?.default_adapter);
   const effectiveAdapterName = options.adapter ?? priorConfig?.default_adapter;
   const targets: SkillTarget[] =
@@ -347,11 +391,11 @@ export function ensureControlPlaneBase(
     [
       '# Constitution (L0)',
       '',
-      '## Propósito do Produto',
-      '- Descreva aqui a visão central do produto.',
+      pick(lang, { pt: '## Propósito do Produto', en: '## Product Purpose' }),
+      pick(lang, { pt: '- Descreva aqui a visão central do produto.', en: '- Describe the core vision of the product here.' }),
       '',
-      '## Stack Oficial e Regras Imutáveis',
-      '- Execute `trailspec bootstrap` no Execution Plane ou preencha manualmente.',
+      pick(lang, { pt: '## Stack Oficial e Regras Imutáveis', en: '## Official Stack and Immutable Rules' }),
+      pick(lang, { pt: '- Execute `trailspec bootstrap` no Execution Plane ou preencha manualmente.', en: '- Run `trailspec bootstrap` in the Execution Plane or fill this in manually.' }),
       '',
     ].join('\n')
   );
@@ -362,7 +406,7 @@ export function ensureControlPlaneBase(
     [
       '# Architecture Map (L1)',
       '',
-      'Mapa vivo dos módulos, fronteiras e fluxos do sistema.',
+      pick(lang, { pt: 'Mapa vivo dos módulos, fronteiras e fluxos do sistema.', en: 'Living map of the system modules, boundaries and flows.' }),
       '',
     ].join('\n')
   );
@@ -372,7 +416,7 @@ export function ensureControlPlaneBase(
   fs.mkdirSync(decisionsDir, { recursive: true });
   createFileIfMissing(path.join(decisionsDir, '.gitkeep'), '');
   fileActions['memory-bank/decisions/'] = 'ensured';
-  fileActions['memory-bank/decisions/_template.md'] = installAdrTemplate(resolvedDir);
+  fileActions['memory-bank/decisions/_template.md'] = installAdrTemplate(resolvedDir, lang);
 
   const storiesDir = path.join(resolvedDir, 'stories');
   fs.mkdirSync(storiesDir, { recursive: true });
@@ -382,7 +426,7 @@ export function ensureControlPlaneBase(
   fileActions['.gitignore'] = ensureGitignoreEntry(resolvedDir, '.trailspec/');
 
   for (const target of targets) {
-    const instructionActions = writeInstructionFile(resolvedDir, 'control-plane', target);
+    const instructionActions = writeInstructionFile(resolvedDir, 'control-plane', target, lang);
     Object.assign(fileActions, instructionActions);
   }
 
@@ -397,6 +441,7 @@ export function ensureControlPlaneBase(
   const config: TrailspecConfig = {
     version: '1.0',
     role: 'control-plane',
+    content_language: lang,
     ...(effectiveCodeRepo ? { code_repo: effectiveCodeRepo } : {}),
     ...(effectiveAdapter ? { default_adapter: effectiveAdapter } : {}),
     targets,
@@ -414,7 +459,7 @@ export function ensureControlPlaneBase(
   writeTrailspecConfig(resolvedDir, config);
   fileActions['.trailspec/config.yaml'] = 'written';
 
-  const installedSkills = installSkillsForRole(resolvedDir, 'control-plane', targets);
+  const installedSkills = installSkillsForRole(resolvedDir, 'control-plane', targets, lang);
   Object.assign(fileActions, installCustomTools(resolvedDir, 'control-plane', customTools));
   if (targets.includes('claude')) {
     fileActions['.claude/settings.json'] = ensureClaudeHooks(resolvedDir);

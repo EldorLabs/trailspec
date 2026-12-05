@@ -26,6 +26,8 @@ import {
   type MigratePlanResult,
 } from './migrate-plan.js';
 import { runMigrateCleanupFlow } from './migrate-cleanup-flow.js';
+import { t } from '../core/i18n.js';
+import { pick, resolveContentLang, type ContentLang } from '../core/content-lang.js';
 
 // ---------------------------------------------------------------------------
 // Public interfaces
@@ -245,26 +247,33 @@ export function detectInitContext(targetDir?: string): InitContextDetection {
 
 function buildExecutionPlaneBlock(
   planRepo: string | undefined,
-  stack: StackDetectionResult
+  stack: StackDetectionResult,
+  lang: ContentLang
 ): string {
   const testHint =
     stack.suggestedTestCommands.length > 0
       ? stack.suggestedTestCommands.join(' | ')
-      : 'definir comando de teste';
+      : pick(lang, { pt: 'definir comando de teste', en: 'define the test command' });
   const lintHint =
     stack.suggestedLintCommands.length > 0
       ? stack.suggestedLintCommands.join(' | ')
-      : 'definir comando de lint';
+      : pick(lang, { pt: 'definir comando de lint', en: 'define the lint command' });
 
   return [
     '## Trailspec Execution Plane',
     '',
-    `- **Control Plane:** \`${planRepo ?? '(não vinculado)'}\``,
-    `- **Stack detectada:** ${stack.languages.length > 0 ? stack.languages.join(', ') : 'não identificada'}`,
-    `- **Comandos sugeridos (test):** \`${testHint}\``,
-    `- **Comandos sugeridos (lint/check):** \`${lintHint}\``,
-    '- **Isolamento de Contexto:** Leia apenas `AGENTS.md`, `.trailspec/current-task.yaml` e os `allowed_files` da fase ativa.',
-    '- **Circuit Breaker:** Em falhas de gate, leia `.trailspec/last-error.log` usando a skill `sentinel` (máx. 3 tentativas).',
+    `- **Control Plane:** \`${planRepo ?? pick(lang, { pt: '(não vinculado)', en: '(not linked)' })}\``,
+    `- **${pick(lang, { pt: 'Stack detectada', en: 'Detected stack' })}:** ${stack.languages.length > 0 ? stack.languages.join(', ') : pick(lang, { pt: 'não identificada', en: 'not identified' })}`,
+    `- **${pick(lang, { pt: 'Comandos sugeridos (test)', en: 'Suggested commands (test)' })}:** \`${testHint}\``,
+    `- **${pick(lang, { pt: 'Comandos sugeridos (lint/check)', en: 'Suggested commands (lint/check)' })}:** \`${lintHint}\``,
+    pick(lang, {
+      pt: '- **Isolamento de Contexto:** Leia apenas `AGENTS.md`, `.trailspec/current-task.yaml` e os `allowed_files` da fase ativa.',
+      en: '- **Context Isolation:** Read only `AGENTS.md`, `.trailspec/current-task.yaml` and the `allowed_files` of the active phase.',
+    }),
+    pick(lang, {
+      pt: '- **Circuit Breaker:** Em falhas de gate, leia `.trailspec/last-error.log` usando a skill `sentinel` (máx. 3 tentativas).',
+      en: '- **Circuit Breaker:** On gate failures, read `.trailspec/last-error.log` using the `sentinel` skill (max 3 attempts).',
+    }),
   ].join('\n');
 }
 
@@ -307,7 +316,8 @@ export function executeInit(options: InitOptions): InitResult {
   const resolvedPlanRepo = options.planRepo
     ? path.relative(targetDir, path.resolve(options.planRepo)) || '.'
     : undefined;
-  const block = buildExecutionPlaneBlock(resolvedPlanRepo, detectedStack);
+  const lang = resolveContentLang(targetDir);
+  const block = buildExecutionPlaneBlock(resolvedPlanRepo, detectedStack, lang);
 
   for (const fileName of instructionFilesForTargets(targets)) {
     fileActions[fileName] = appendTrailspecBlockNonDestructive(
@@ -323,7 +333,7 @@ export function executeInit(options: InitOptions): InitResult {
     [
       '# Architecture Changelog',
       '',
-      'Registro vivo de entregas técnicas validadas pelo Trailspec.',
+      pick(lang, { pt: 'Registro vivo de entregas técnicas validadas pelo Trailspec.', en: 'Living record of technical deliveries validated by Trailspec.' }),
       '',
     ].join('\n')
   );
@@ -332,6 +342,7 @@ export function executeInit(options: InitOptions): InitResult {
   const config: TrailspecConfig = {
     version: '1.0',
     role: 'execution-plane',
+    content_language: lang,
     targets,
     ...(options.customTools?.length ? { custom_tools: options.customTools } : {}),
     ...(options.planRepo ? { plan_repo: path.resolve(options.planRepo) } : {}),
@@ -347,7 +358,7 @@ export function executeInit(options: InitOptions): InitResult {
   writeTrailspecConfig(targetDir, config);
   fileActions['.trailspec/config.yaml'] = 'written';
 
-  const installedSkills = installSkillsForRole(targetDir, 'execution-plane', targets);
+  const installedSkills = installSkillsForRole(targetDir, 'execution-plane', targets, lang);
   if (options.customTools?.length) {
     Object.assign(
       fileActions,
@@ -369,7 +380,7 @@ export function executeDualInit(options: DualInitOptions): DualInitResult {
 
   if (planDir === codeDir) {
     throw new Error(
-      `Control Plane e Execution Plane devem estar em diretórios separados (recebido: ${planDir}).`
+      t(`Control Plane e Execution Plane devem estar em diretórios separados (recebido: {planDir}).`, { planDir: planDir })
     );
   }
 
@@ -432,7 +443,7 @@ function parseModeChoice(
   if (normalized === 'b' || normalized === '2') return 'brownfield';
   if (normalized === 'c' || normalized === '3') return 'custom';
   if (normalized === 'd' || normalized === '4') return 'control-plane-here';
-  throw new Error(`Opção de setup inválida: "${answer}". Escolha a, b, c ou d.`);
+  throw new Error(t(`Opção de setup inválida: "{answer}". Escolha a, b, c ou d.`, { answer: answer }));
 }
 
 function createPromptSession(
@@ -497,25 +508,25 @@ export async function executeInteractiveInit(
       const stackText =
         context.detectedStack.languages.length > 0
           ? context.detectedStack.languages.join(', ')
-          : 'arquivos/pastas de código detectados';
-      writeLine(stdout, `Contexto detectado: repositório de código em ${cwd} (${stackText}).`);
+          : t('arquivos/pastas de código detectados');
+      writeLine(stdout, t(`Contexto detectado: repositório de código em {cwd} ({stackText}).`, { cwd: cwd, stackText: stackText }));
     } else if (context.cwdCategory === 'docs') {
       writeLine(
         stdout,
-        `Contexto detectado: repositório de documentação/planejamento em ${cwd}.`
+        t(`Contexto detectado: repositório de documentação/planejamento em {cwd}.`, { cwd: cwd })
       );
     } else {
-      writeLine(stdout, `Contexto detectado: diretório limpo em ${cwd}.`);
+      writeLine(stdout, t(`Contexto detectado: diretório limpo em {cwd}.`, { cwd: cwd }));
     }
     writeLine(stdout, '');
     writeLine(stdout, 'Escolha o modo de setup:');
     writeLine(
       stdout,
-      '  a) Criar novo projeto completo aqui - cria <nome>-plan e <nome>-code com Git e skills'
+      t('  a) Criar novo projeto completo aqui - cria <nome>-plan e <nome>-code com Git e skills')
     );
     writeLine(
       stdout,
-      `  b) Usar este diretório como Execution Plane (Código) - conecta a ${context.suggestedPlanDir}`
+      t(`  b) Usar este diretório como Execution Plane (Código) - conecta a {suggestedPlanDir}`, { suggestedPlanDir: context.suggestedPlanDir })
     );
     writeLine(
       stdout,
@@ -523,7 +534,7 @@ export async function executeInteractiveInit(
     );
     writeLine(
       stdout,
-      `  d) Usar este diretório como Control Plane (Planejamento) - conecta a ${context.suggestedCodeDir}`
+      t(`  d) Usar este diretório como Control Plane (Planejamento) - conecta a {suggestedCodeDir}`, { suggestedCodeDir: context.suggestedCodeDir })
     );
 
     const defaultOption: 'a' | 'b' | 'd' =
@@ -532,12 +543,12 @@ export async function executeInteractiveInit(
         : context.cwdCategory === 'docs'
           ? 'd'
           : 'a';
-    const rawChoice = await prompt.ask(`Modo [a/b/c/d] (padrão: ${defaultOption}): `);
+    const rawChoice = await prompt.ask(t(`Modo [a/b/c/d] (padrão: {defaultOption}): `, { defaultOption: defaultOption }));
     const mode = parseModeChoice(rawChoice, defaultOption);
 
     if (mode === 'new-project') {
       const defaultName = context.isEmpty ? context.dirName : 'meu-produto';
-      const rawName = await prompt.ask(`Nome do projeto (padrão: ${defaultName}): `);
+      const rawName = await prompt.ask(t(`Nome do projeto (padrão: {defaultName}): `, { defaultName: defaultName }));
       const projectName = sanitizeProjectSlug(rawName || defaultName);
       const baseDir = context.isEmpty ? path.dirname(cwd) : cwd;
       const planDir = path.join(baseDir, `${projectName}-plan`);
@@ -552,7 +563,7 @@ export async function executeInteractiveInit(
         ...(options.adapter ? { adapter: options.adapter } : {}),
       });
 
-      writeLine(stdout, `[trailspec init] Projeto "${projectName}" criado:`);
+      writeLine(stdout, t(`[trailspec init] Projeto "{projectName}" criado:`, { projectName: projectName }));
       writeLine(stdout, `  Control Plane:   ${dualResult.planResult.targetDir}`);
       writeLine(stdout, `  Execution Plane: ${dualResult.codeResult.targetDir}`);
 
@@ -561,7 +572,7 @@ export async function executeInteractiveInit(
 
     if (mode === 'brownfield') {
       const rawPlanDir = await prompt.ask(
-        `Caminho do Control Plane (padrão: ${context.suggestedPlanDir}): `
+        t(`Caminho do Control Plane (padrão: {suggestedPlanDir}): `, { suggestedPlanDir: context.suggestedPlanDir })
       );
       const planDir = path.resolve(cwd, rawPlanDir.trim() || context.suggestedPlanDir);
       const codeDir = cwd;
@@ -574,12 +585,12 @@ export async function executeInteractiveInit(
         ...(options.adapter ? { adapter: options.adapter } : {}),
       });
 
-      writeLine(stdout, '[trailspec init] Brownfield conectado de forma não-destrutiva:');
+      writeLine(stdout, t('[trailspec init] Brownfield conectado de forma não-destrutiva:'));
       writeLine(stdout, `  Control Plane:   ${dualResult.planResult.targetDir}`);
       writeLine(stdout, `  Execution Plane: ${dualResult.codeResult.targetDir}`);
 
       const runBootAnswer = await prompt.ask(
-        'Deseja executar `trailspec bootstrap` agora para mapear o código existente? [s/N]: '
+        t('Deseja executar `trailspec bootstrap` agora para mapear o código existente? [s/N]: ')
       );
       const wantsBootstrap = ['s', 'sim', 'y', 'yes'].includes(
         runBootAnswer.trim().toLowerCase()
@@ -589,7 +600,7 @@ export async function executeInteractiveInit(
         let adapterChoice = options.adapter;
         if (!adapterChoice) {
           const rawAdapter = await prompt.ask(
-            'Adaptador CLI para o Cartographer [gemini/claude/opencode/ide-manual] (padrão: gemini): '
+            t('Adaptador CLI para o Cartographer [gemini/claude/opencode/ide-manual] (padrão: gemini): ')
           );
           const candidate = (rawAdapter.trim().toLowerCase() || 'gemini') as AdapterName;
           if (
@@ -598,7 +609,7 @@ export async function executeInteractiveInit(
             candidate !== 'opencode' &&
             candidate !== 'ide-manual'
           ) {
-            throw new Error(`Adaptador inválido: "${candidate}".`);
+            throw new Error(t(`Adaptador inválido: "{candidate}".`, { candidate: candidate }));
           }
           adapterChoice = candidate;
         }
@@ -627,7 +638,7 @@ export async function executeInteractiveInit(
     if (mode === 'control-plane-here') {
       const planDir = cwd;
       const rawCodeDir = await prompt.ask(
-        `Caminho do Execution Plane / Código (padrão: ${context.suggestedCodeDir}): `
+        t(`Caminho do Execution Plane / Código (padrão: {suggestedCodeDir}): `, { suggestedCodeDir: context.suggestedCodeDir })
       );
       const codeDir = path.resolve(cwd, rawCodeDir.trim() || context.suggestedCodeDir);
 
@@ -639,7 +650,7 @@ export async function executeInteractiveInit(
         ...(options.adapter ? { adapter: options.adapter } : {}),
       });
 
-      writeLine(stdout, '[trailspec init] Control Plane conectado neste diretório:');
+      writeLine(stdout, t('[trailspec init] Control Plane conectado neste diretório:'));
       writeLine(stdout, `  Control Plane:   ${dualResult.planResult.targetDir}`);
       writeLine(stdout, `  Execution Plane: ${dualResult.codeResult.targetDir}`);
 
@@ -647,7 +658,7 @@ export async function executeInteractiveInit(
       if (legacyPlanFiles.length > 0) {
         const preview = legacyPlanFiles.slice(0, 3).join(', ');
         const wantsMigrate = await prompt.ask(
-          `Detectados ${legacyPlanFiles.length} arquivo(s) fora do padrão Trailspec no Control Plane (${preview}). Deseja executar \`trailspec migrate-plan\` agora? [s/N]: `
+          t(`Detectados {legacyPlanFiles} arquivo(s) fora do padrão Trailspec no Control Plane ({preview}). Deseja executar \`trailspec migrate-plan\` agora? [s/N]: `, { legacyPlanFiles: legacyPlanFiles.length, preview: preview })
         );
         if (['s', 'sim', 'y', 'yes'].includes(wantsMigrate.trim().toLowerCase())) {
           const migrateFn = options.runMigratePlan ?? executeMigratePlan;
@@ -657,7 +668,7 @@ export async function executeInteractiveInit(
           });
           writeLine(
             stdout,
-            `[trailspec migrate-plan] Concluído (${migratePlanResult.legacyFiles.length} arquivo(s) inventariado(s), ${migratePlanResult.indexResult.indexedCount} documento(s) indexado(s)).`
+            t(`[trailspec migrate-plan] Concluído ({legacyFiles} arquivo(s) inventariado(s), {indexedCount} documento(s) indexado(s)).`, { legacyFiles: migratePlanResult.legacyFiles.length, indexedCount: migratePlanResult.indexResult.indexedCount })
           );
           return { mode, dualResult, migratePlanResult };
         }
@@ -668,10 +679,10 @@ export async function executeInteractiveInit(
 
     // mode === 'custom'
     const rawPlanCustom = await prompt.ask(
-      `Caminho do Control Plane (padrão: ${context.suggestedPlanDir}): `
+      t(`Caminho do Control Plane (padrão: {suggestedPlanDir}): `, { suggestedPlanDir: context.suggestedPlanDir })
     );
     const rawCodeCustom = await prompt.ask(
-      `Caminho do Execution Plane (padrão: ${cwd}): `
+      t(`Caminho do Execution Plane (padrão: {cwd}): `, { cwd: cwd })
     );
     const planDir = path.resolve(cwd, rawPlanCustom.trim() || context.suggestedPlanDir);
     const codeDir = path.resolve(cwd, rawCodeCustom.trim() || cwd);
@@ -684,7 +695,7 @@ export async function executeInteractiveInit(
       ...(options.adapter ? { adapter: options.adapter } : {}),
     });
 
-    writeLine(stdout, '[trailspec init] Repositórios configurados:');
+    writeLine(stdout, t('[trailspec init] Repositórios configurados:'));
     writeLine(stdout, `  Control Plane:   ${dualResult.planResult.targetDir}`);
     writeLine(stdout, `  Execution Plane: ${dualResult.codeResult.targetDir}`);
 
@@ -692,7 +703,7 @@ export async function executeInteractiveInit(
     if (legacyPlanFiles.length > 0) {
       const preview = legacyPlanFiles.slice(0, 3).join(', ');
       const wantsMigrate = await prompt.ask(
-        `Detectados ${legacyPlanFiles.length} arquivo(s) fora do padrão Trailspec no Control Plane (${preview}). Deseja executar \`trailspec migrate-plan\` agora? [s/N]: `
+        t(`Detectados {legacyPlanFiles} arquivo(s) fora do padrão Trailspec no Control Plane ({preview}). Deseja executar \`trailspec migrate-plan\` agora? [s/N]: `, { legacyPlanFiles: legacyPlanFiles.length, preview: preview })
       );
       if (['s', 'sim', 'y', 'yes'].includes(wantsMigrate.trim().toLowerCase())) {
         const migrateFn = options.runMigratePlan ?? executeMigratePlan;
@@ -702,7 +713,7 @@ export async function executeInteractiveInit(
         });
         writeLine(
           stdout,
-          `[trailspec migrate-plan] Concluído (${migratePlanResult.legacyFiles.length} arquivo(s) inventariado(s), ${migratePlanResult.indexResult.indexedCount} documento(s) indexado(s)).`
+          t(`[trailspec migrate-plan] Concluído ({legacyFiles} arquivo(s) inventariado(s), {indexedCount} documento(s) indexado(s)).`, { legacyFiles: migratePlanResult.legacyFiles.length, indexedCount: migratePlanResult.indexResult.indexedCount })
         );
         return { mode, dualResult, migratePlanResult };
       }
@@ -770,12 +781,12 @@ export function buildSetupModeChoices(
   };
   const codeHereChoice: SetupModeChoice = {
     value: 'brownfield',
-    label: 'Usar este diretório como Execution Plane (Código)',
+    label: t('Usar este diretório como Execution Plane (Código)'),
     hint: `conecta a ${path.relative(context.cwd, context.suggestedPlanDir) || '../<nome>-plan'}`,
   };
   const docsHereChoice: SetupModeChoice = {
     value: 'control-plane-here',
-    label: 'Usar este diretório como Control Plane (Planejamento)',
+    label: t('Usar este diretório como Control Plane (Planejamento)'),
     hint: `conecta a ${path.relative(context.cwd, context.suggestedCodeDir) || '../<nome>-code'}`,
   };
   const customChoice: SetupModeChoice = {
@@ -811,14 +822,14 @@ export const CLI_PRESETS: Record<
 > = {
   opencode: {
     label: 'Fork do OpenCode',
-    hint: 'executa com "run" · modelo com -m',
+    hint: t('executa com "run" · modelo com -m'),
     args: ['run'],
     model_flag: '-m',
     instruction_file: 'AGENTS.md',
   },
   gemini: {
     label: 'Fork do Gemini CLI',
-    hint: 'executa com -p · modelo com -m',
+    hint: t('executa com -p · modelo com -m'),
     args: ['-p'],
     model_flag: '-m',
     instruction_file: 'GEMINI.md',
@@ -862,7 +873,7 @@ async function promptCustomTools(): Promise<CustomTool[]> {
   const ask = async (config: Parameters<typeof clack.text>[0]): Promise<string> => {
     const value = await clack.text(config);
     if (isCancelled(value)) {
-      clack.cancel('Operação cancelada.');
+      clack.cancel(t('Operação cancelada.'));
       process.exit(0);
     }
     return String(value ?? '').trim();
@@ -870,8 +881,8 @@ async function promptCustomTools(): Promise<CustomTool[]> {
 
   clack.note(
     [
-      'Informe como o Trailspec deve executar essa CLI de forma não interativa.',
-      'O prompt é enviado pela entrada padrão (stdin); os argumentos abaixo são só flags fixas.',
+      t('Informe como o Trailspec deve executar essa CLI de forma não interativa.'),
+      t('O prompt é enviado pela entrada padrão (stdin); os argumentos abaixo são só flags fixas.'),
       'Exemplo: comando "agy", argumentos "-p".',
     ].join('\n'),
     'Outra CLI'
@@ -881,42 +892,42 @@ async function promptCustomTools(): Promise<CustomTool[]> {
     const label = await ask({
       message: 'Nome da ferramenta',
       placeholder: 'Minha CLI',
-      validate: (v) => (slugifyToolId(v ?? '') ? undefined : 'Informe um nome.'),
+      validate: (v) => (slugifyToolId(v ?? '') ? undefined : t('Informe um nome.')),
     });
     const id = slugifyToolId(label);
 
     const patternRaw = await selectPrompt({
-      message: 'Essa CLI é um fork de qual padrão?',
+      message: t('Essa CLI é um fork de qual padrão?'),
       options: [
         { value: 'opencode', label: CLI_PRESETS.opencode.label, hint: CLI_PRESETS.opencode.hint },
         { value: 'gemini', label: CLI_PRESETS.gemini.label, hint: CLI_PRESETS.gemini.hint },
-        { value: 'custom', label: 'Outro padrão', hint: 'eu informo os argumentos' },
+        { value: 'custom', label: t('Outro padrão'), hint: 'eu informo os argumentos' },
       ],
       initialValue: 'opencode',
     });
     if (isCancelled(patternRaw)) {
-      clack.cancel('Operação cancelada.');
+      clack.cancel(t('Operação cancelada.'));
       process.exit(0);
     }
     if (patternRaw !== 'custom') {
       const preset = patternRaw as keyof typeof CLI_PRESETS;
       const binary = await ask({
-        message: 'Binário (como você a invoca no terminal)',
+        message: t('Binário (como você a invoca no terminal)'),
         placeholder: id,
         defaultValue: id,
       });
       const dir = await ask({
-        message: 'Pasta das skills',
+        message: t('Pasta das skills'),
         placeholder: `.${id}/skills`,
         defaultValue: `.${id}/skills`,
       });
       const instruction = await ask({
-        message: 'Arquivo de instruções do agente',
+        message: t('Arquivo de instruções do agente'),
         placeholder: CLI_PRESETS[preset].instruction_file,
         defaultValue: CLI_PRESETS[preset].instruction_file,
       });
       if (!isBinaryAvailable(binary)) {
-        clack.log.warn(`"${binary}" não foi encontrado no PATH agora; confirme o comando depois.`);
+        clack.log.warn(t(`"{binary}" não foi encontrado no PATH agora; confirme o comando depois.`, { binary: binary }));
       }
       tools.push(
         customToolFromPreset(preset, {
@@ -928,7 +939,7 @@ async function promptCustomTools(): Promise<CustomTool[]> {
       );
       const another = await clack.confirm({ message: 'Adicionar outra CLI?', initialValue: false });
       if (isCancelled(another)) {
-        clack.cancel('Operação cancelada.');
+        clack.cancel(t('Operação cancelada.'));
         process.exit(0);
       }
       if (!another) break;
@@ -936,33 +947,33 @@ async function promptCustomTools(): Promise<CustomTool[]> {
     }
 
     const command = await ask({
-      message: 'Comando (executável no PATH)',
+      message: t('Comando (executável no PATH)'),
       placeholder: id,
       defaultValue: id,
     });
     const args = await ask({
-      message: 'Argumentos para execução não interativa (opcional)',
+      message: t('Argumentos para execução não interativa (opcional)'),
       placeholder: '-p',
       defaultValue: '',
     });
     const modelFlag = await ask({
-      message: 'Flag para escolher o modelo (opcional, ex: --model)',
-      placeholder: '(nenhuma)',
+      message: t('Flag para escolher o modelo (opcional, ex: --model)'),
+      placeholder: t('(nenhuma)'),
       defaultValue: '',
     });
     const skillsDir = await ask({
-      message: 'Pasta das skills',
+      message: t('Pasta das skills'),
       placeholder: `.${id}/skills`,
       defaultValue: `.${id}/skills`,
     });
     const instructionFile = await ask({
-      message: 'Arquivo de instruções do agente',
+      message: t('Arquivo de instruções do agente'),
       placeholder: 'AGENTS.md',
       defaultValue: 'AGENTS.md',
     });
 
     if (!isBinaryAvailable(command)) {
-      clack.log.warn(`"${command}" não foi encontrado no PATH agora; confirme o comando depois.`);
+      clack.log.warn(t(`"{command}" não foi encontrado no PATH agora; confirme o comando depois.`, { command: command }));
     }
     tools.push({
       id,
@@ -976,7 +987,7 @@ async function promptCustomTools(): Promise<CustomTool[]> {
 
     const more = await clack.confirm({ message: 'Adicionar outra CLI?', initialValue: false });
     if (isCancelled(more)) {
-      clack.cancel('Operação cancelada.');
+      clack.cancel(t('Operação cancelada.'));
       process.exit(0);
     }
     if (!more) break;
@@ -1004,11 +1015,11 @@ export async function executeClackInit(options: {
   // -------------------------------------------------------------------------
   let contextNote: string;
   if (context.cwdCategory === 'code') {
-    contextNote = `Repositório de código detectado em ${cwd} (${context.detectedStack.languages.join(', ') || 'arquivos/pastas de código'})`;
+    contextNote = t(`Repositório de código detectado em {cwd} ({v})`, { cwd: cwd, v: context.detectedStack.languages.join(', ') || t('arquivos/pastas de código') });
   } else if (context.cwdCategory === 'docs') {
-    contextNote = `Repositório de documentação/planejamento detectado em ${cwd}`;
+    contextNote = t(`Repositório de documentação/planejamento detectado em {cwd}`, { cwd: cwd });
   } else {
-    contextNote = `Pasta limpa detectada em ${cwd}`;
+    contextNote = t(`Pasta limpa detectada em {cwd}`, { cwd: cwd });
   }
 
   const { choices: modeChoices, defaultMode } = buildSetupModeChoices(context);
@@ -1026,7 +1037,7 @@ export async function executeClackInit(options: {
     initialValue: defaultMode,
   });
   if (isCancelled(modeRaw)) {
-    clack.cancel('Operação cancelada.');
+    clack.cancel(t('Operação cancelada.'));
     process.exit(0);
   }
   const mode = modeRaw as InteractiveSetupMode;
@@ -1042,14 +1053,14 @@ export async function executeClackInit(options: {
     claude: ['claude'],
     opencode: ['opencode'],
   };
-  const foundBinary = (t: SkillTarget): string | undefined =>
-    runtimeBinaries[t].find((bin) => isBinaryAvailable(bin));
-  const runtimeLabel = (name: string, t: SkillTarget): string => {
-    const found = foundBinary(t);
-    return `${name} ${found ? `· instalado (${found})` : '· não encontrado'}`;
+  const foundBinary = (target: SkillTarget): string | undefined =>
+    runtimeBinaries[target].find((bin) => isBinaryAvailable(bin));
+  const runtimeLabel = (name: string, target: SkillTarget): string => {
+    const found = foundBinary(target);
+    return `${name} ${found ? `· instalado (${found})` : t('· não encontrado')}`;
   };
   const toolsRaw = await multiselectPrompt({
-    message: 'Quais ferramentas você utiliza? (espaço marca, enter confirma)',
+    message: t('Quais ferramentas você utiliza? (espaço marca, enter confirma)'),
     options: fitSelectOptions([
       {
         value: 'agent',
@@ -1069,14 +1080,14 @@ export async function executeClackInit(options: {
       {
         value: 'other',
         label: 'Outros · informar outra CLI',
-        hint: 'você define comando, argumentos e pastas',
+        hint: t('você define comando, argumentos e pastas'),
       },
     ]),
     initialValues: preselected,
     required: true,
   });
   if (isCancelled(toolsRaw)) {
-    clack.cancel('Operação cancelada.');
+    clack.cancel(t('Operação cancelada.'));
     process.exit(0);
   }
   const selectedTargets = (toolsRaw as string[])
@@ -1117,7 +1128,7 @@ export async function executeClackInit(options: {
         adapterChoices.push({
           value: 'ide-manual',
           label: 'Antigravity IDE (ide-manual)',
-          hint: 'sem CLI de execução; roda direto no chat do IDE',
+          hint: t('sem CLI de execução; roda direto no chat do IDE'),
         });
       }
     }
@@ -1133,12 +1144,12 @@ export async function executeClackInit(options: {
       primaryAdapter = adapterChoices[0].value;
     } else if (adapterChoices.length > 1) {
       const selectedAdapterRaw = await selectPrompt({
-        message: 'Executor padrão (bootstrap e run)?',
+        message: t('Executor padrão (bootstrap e run)?'),
         options: fitSelectOptions(adapterChoices),
         initialValue: adapterChoices[0]?.value,
       });
       if (isCancelled(selectedAdapterRaw)) {
-        clack.cancel('Operação cancelada.');
+        clack.cancel(t('Operação cancelada.'));
         process.exit(0);
       }
       primaryAdapter = selectedAdapterRaw as AdapterName;
@@ -1160,11 +1171,11 @@ export async function executeClackInit(options: {
       defaultValue: defaultName,
       validate: (v) => {
         const slug = sanitizeProjectSlug(v || defaultName);
-        if (!slug) return 'O nome do projeto não pode ficar em branco.';
+        if (!slug) return t('O nome do projeto não pode ficar em branco.');
       },
     });
     if (isCancelled(projectNameRaw)) {
-      clack.cancel('Operação cancelada.');
+      clack.cancel(t('Operação cancelada.'));
       process.exit(0);
     }
     const projectName = sanitizeProjectSlug((projectNameRaw as string) || defaultName);
@@ -1175,19 +1186,19 @@ export async function executeClackInit(options: {
       options: fitSelectOptions([
         {
           value: 'inside',
-          label: 'Dentro do diretório atual',
+          label: t('Dentro do diretório atual'),
           hint: `./${projectName}-plan e ./${projectName}-code`,
         },
         {
           value: 'siblings',
-          label: 'Como pastas irmãs',
+          label: t('Como pastas irmãs'),
           hint: `../${projectName}-plan e ../${projectName}-code`,
         },
       ]),
       initialValue: 'inside',
     });
     if (isCancelled(locationRaw)) {
-      clack.cancel('Operação cancelada.');
+      clack.cancel(t('Operação cancelada.'));
       process.exit(0);
     }
 
@@ -1198,12 +1209,12 @@ export async function executeClackInit(options: {
     const suggestedRelPlan = path.relative(cwd, context.suggestedPlanDir);
 
     const rawPlan = await clack.text({
-      message: 'Caminho do Control Plane (repositório de planejamento)',
+      message: t('Caminho do Control Plane (repositório de planejamento)'),
       placeholder: suggestedRelPlan,
       defaultValue: suggestedRelPlan,
     });
     if (isCancelled(rawPlan)) {
-      clack.cancel('Operação cancelada.');
+      clack.cancel(t('Operação cancelada.'));
       process.exit(0);
     }
     planDir = path.resolve(cwd, (rawPlan as string).trim() || context.suggestedPlanDir);
@@ -1212,12 +1223,12 @@ export async function executeClackInit(options: {
     const suggestedRelCode = path.relative(cwd, context.suggestedCodeDir);
 
     const rawCode = await clack.text({
-      message: 'Caminho do Execution Plane (repositório de código)',
+      message: t('Caminho do Execution Plane (repositório de código)'),
       placeholder: suggestedRelCode,
       defaultValue: suggestedRelCode,
     });
     if (isCancelled(rawCode)) {
-      clack.cancel('Operação cancelada.');
+      clack.cancel(t('Operação cancelada.'));
       process.exit(0);
     }
     planDir = cwd; // current dir IS the control plane
@@ -1225,23 +1236,23 @@ export async function executeClackInit(options: {
   } else {
     // custom
     const rawPlan = await clack.text({
-      message: 'Caminho do Control Plane',
+      message: t('Caminho do Control Plane'),
       placeholder: path.relative(cwd, context.suggestedPlanDir),
       defaultValue: path.relative(cwd, context.suggestedPlanDir),
     });
     if (isCancelled(rawPlan)) {
-      clack.cancel('Operação cancelada.');
+      clack.cancel(t('Operação cancelada.'));
       process.exit(0);
     }
     planDir = path.resolve(cwd, (rawPlan as string).trim() || context.suggestedPlanDir);
 
     const rawCode = await clack.text({
-      message: 'Caminho do Execution Plane',
+      message: t('Caminho do Execution Plane'),
       placeholder: '.',
       defaultValue: '.',
     });
     if (isCancelled(rawCode)) {
-      clack.cancel('Operação cancelada.');
+      clack.cancel(t('Operação cancelada.'));
       process.exit(0);
     }
     codeDir = path.resolve(cwd, (rawCode as string).trim() || cwd);
@@ -1251,7 +1262,7 @@ export async function executeClackInit(options: {
   // 4. Execute dual init with spinner
   // -------------------------------------------------------------------------
   const spinner = clack.spinner();
-  spinner.start('Configurando repositórios…');
+  spinner.start(t('Configurando repositórios…'));
 
   let dualResult: DualInitResult;
   try {
@@ -1263,9 +1274,9 @@ export async function executeClackInit(options: {
       ...(primaryAdapter ? { adapter: primaryAdapter } : {}),
       initGit: mode === 'new-project',
     });
-    spinner.stop('Repositórios configurados.');
+    spinner.stop(t('Repositórios configurados.'));
   } catch (err) {
-    spinner.stop('Erro ao configurar repositórios.');
+    spinner.stop(t('Erro ao configurar repositórios.'));
     clack.cancel(err instanceof Error ? err.message : String(err));
     process.exit(1);
   }
@@ -1287,17 +1298,17 @@ export async function executeClackInit(options: {
       `Control Plane:   ${dualResult.planResult.targetDir}`,
       `Execution Plane: ${dualResult.codeResult.targetDir}`,
       `Ferramentas:     ${toolLabels.join(', ')}`,
-      `Executor padrão: ${primaryAdapter ?? '(não definido)'}`,
+      t(`Executor padrão: {v}`, { v: primaryAdapter ?? t('(não definido)') }),
       dualResult.brownfieldDetected
-        ? '⚠  Projeto existente detectado — arquivos originais preservados (modo não-destrutivo).'
-        : '✓  Repositórios Git inicializados.',
+        ? t('⚠  Projeto existente detectado — arquivos originais preservados (modo não-destrutivo).')
+        : t('✓  Repositórios Git inicializados.'),
       dualResult.codeResult.detectedStack && dualResult.codeResult.detectedStack.manifests.length > 0
         ? `Stack: ${dualResult.codeResult.detectedStack.languages.join(', ')} (${dualResult.codeResult.detectedStack.manifests.join(', ')})`
         : '',
     ]
       .filter(Boolean)
       .join('\n'),
-    'Setup concluído'
+    t('Setup concluído')
   );
 
   // -------------------------------------------------------------------------
@@ -1305,11 +1316,11 @@ export async function executeClackInit(options: {
   // -------------------------------------------------------------------------
   if (mode === 'brownfield' || dualResult.brownfieldDetected) {
     const wantsBootstrap = await clack.confirm({
-      message: 'Deseja executar `trailspec bootstrap` agora para mapear o código existente?',
+      message: t('Deseja executar `trailspec bootstrap` agora para mapear o código existente?'),
       initialValue: false,
     });
     if (isCancelled(wantsBootstrap)) {
-      clack.cancel('Operação cancelada.');
+      clack.cancel(t('Operação cancelada.'));
       process.exit(0);
     }
 
@@ -1322,25 +1333,25 @@ export async function executeClackInit(options: {
           planRepo: planDir,
           adapter: primaryAdapter ?? 'gemini',
         });
-        bootSpinner.stop('Bootstrap concluído.');
+        bootSpinner.stop(t('Bootstrap concluído.'));
         if (boot.ideHandoff) {
           clack.note(
-            `CLI "${primaryAdapter ?? 'gemini'}" não encontrado no terminal.\n` +
+            t(`CLI "{v}" não encontrado no terminal.\n`, { v: primaryAdapter ?? 'gemini' }) +
             `Modo Antigravity IDE ativado!\n` +
-            `Arquivo de tarefa gerado: ${boot.bootstrapTaskPath ?? path.join(codeDir, '.trailspec', 'bootstrap-task.md')}\n\n` +
-            `Execute a skill Cartographer diretamente no chat do Antigravity IDE para mapear o sistema.`,
+            t(`Arquivo de tarefa gerado: {v}\n\n`, { v: boot.bootstrapTaskPath ?? path.join(codeDir, '.trailspec', 'bootstrap-task.md') }) +
+            t(`Execute a skill Cartographer diretamente no chat do Antigravity IDE para mapear o sistema.`),
             'Modo Antigravity IDE'
           );
         } else {
           clack.note(
             `constitution.md → ${boot.constitutionPath}\narchitecture-map.md → ${boot.architectureMapPath}`,
-            'Arquivos gerados'
+            t('Arquivos gerados')
           );
         }
       } catch (err) {
-        bootSpinner.stop('Erro no bootstrap.');
-        clack.log.warn(`Bootstrap falhou: ${err instanceof Error ? err.message : String(err)}`);
-        clack.log.info('Você pode executar `trailspec bootstrap` manualmente depois.');
+        bootSpinner.stop(t('Erro no bootstrap.'));
+        clack.log.warn(t(`Bootstrap falhou: {v}`, { v: err instanceof Error ? err.message : String(err) }));
+        clack.log.info(t('Você pode executar `trailspec bootstrap` manualmente depois.'));
       }
     }
   }
@@ -1353,7 +1364,7 @@ export async function executeClackInit(options: {
     await offerClackMigratePlan(planDir, legacyPlanFiles, primaryAdapter ?? 'gemini');
   }
 
-  clack.outro('Trailspec pronto! Próximo passo: crie sua primeira história em stories/.');
+  clack.outro(t('Trailspec pronto! Próximo passo: crie sua primeira história em stories/.'));
 }
 
 /**
@@ -1370,21 +1381,21 @@ export async function offerClackMigratePlan(
   const sample = legacyPlanFiles.slice(0, 5).map((f) => `- ${f}`).join('\n');
   const suffix =
     legacyPlanFiles.length > 5
-      ? `\n... (+${legacyPlanFiles.length - 5} arquivo(s))`
+      ? t(`\n... (+{v} arquivo(s))`, { v: legacyPlanFiles.length - 5 })
       : '';
 
   clack.note(
-    `Foram detectados ${legacyPlanFiles.length} arquivo(s) fora do padrão Trailspec no Control Plane:\n${sample}${suffix}`,
-    'Documentação legada detectada'
+    t(`Foram detectados {legacyPlanFiles} arquivo(s) fora do padrão Trailspec no Control Plane:\n{sample}{suffix}`, { legacyPlanFiles: legacyPlanFiles.length, sample: sample, suffix: suffix }),
+    t('Documentação legada detectada')
   );
 
   const wantsMigrate = await clack.confirm({
     message:
-      'Deseja executar `trailspec migrate-plan` imediatamente para adequar a documentação existente?',
+      t('Deseja executar `trailspec migrate-plan` imediatamente para adequar a documentação existente?'),
     initialValue: true,
   });
   if (isCancelled(wantsMigrate)) {
-    clack.cancel('Operação cancelada.');
+    clack.cancel(t('Operação cancelada.'));
     process.exit(0);
   }
 
@@ -1399,20 +1410,20 @@ export async function offerClackMigratePlan(
       planRepo: planDir,
       adapter,
     });
-    migrateSpinner.stop('Migração de planejamento concluída.');
+    migrateSpinner.stop(t('Migração de planejamento concluída.'));
     if (mig.ideHandoff) {
       clack.note(
         `Modo Antigravity IDE ativado!\n` +
-          `Inventário preparado em: ${mig.migrationTaskPath}\n\n` +
-          `Execute a skill "pathfinder" no chat do Antigravity IDE para consolidar os documentos sem apagar os originais.`,
+          t(`Inventário preparado em: {migrationTaskPath}\n\n`, { migrationTaskPath: mig.migrationTaskPath }) +
+          t(`Execute a skill "pathfinder" no chat do Antigravity IDE para consolidar os documentos sem apagar os originais.`),
         'Modo Antigravity IDE'
       );
     } else {
       clack.note(
-        `Arquivos inventariados: ${mig.legacyFiles.length}\n` +
-          `Relatório: ${mig.migrationReportPath}\n` +
-          `Índice FTS5: ${mig.indexResult.indexedCount} documento(s) indexado(s).`,
-        'Migração concluída'
+        t(`Arquivos inventariados: {legacyFiles}\n`, { legacyFiles: mig.legacyFiles.length }) +
+          t(`Relatório: {migrationReportPath}\n`, { migrationReportPath: mig.migrationReportPath }) +
+          t(`Índice FTS5: {indexedCount} documento(s) indexado(s).`, { indexedCount: mig.indexResult.indexedCount }),
+        t('Migração concluída')
       );
       if (mig.materialized) {
         try {
@@ -1423,18 +1434,18 @@ export async function offerClackMigratePlan(
           });
         } catch (cleanupErr) {
           clack.log.warn(
-            `Limpeza não executada: ${cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr)}`
+            t(`Limpeza não executada: {v}`, { v: cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr) })
           );
         }
       }
     }
     return mig;
   } catch (err) {
-    migrateSpinner.stop('Erro no migrate-plan.');
+    migrateSpinner.stop(t('Erro no migrate-plan.'));
     clack.log.warn(
-      `Migração falhou: ${err instanceof Error ? err.message : String(err)}`
+      t(`Migração falhou: {v}`, { v: err instanceof Error ? err.message : String(err) })
     );
-    clack.log.info('Você pode executar `trailspec migrate-plan` manualmente depois.');
+    clack.log.info(t('Você pode executar `trailspec migrate-plan` manualmente depois.'));
     return null;
   }
 }

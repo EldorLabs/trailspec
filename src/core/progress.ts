@@ -1,5 +1,6 @@
 import * as clack from '@clack/prompts';
 import { formatUsage, type AgentExecutionResult } from './agent-adapter.js';
+import { t } from './i18n.js';
 
 export interface AgentSpinner {
   /** Pass as `onProgress` to the agent invocation. Undefined when verbose (raw streaming is used instead). */
@@ -51,9 +52,9 @@ export function createAgentSpinner(label: string, verbose: boolean): AgentSpinne
   return {
     onProgress,
     succeed(result, fallbackModel) {
-      const model = result.model ?? fallbackModel ?? 'padrão do CLI';
+      const model = result.model ?? fallbackModel ?? t('padrão do CLI');
       const usage = result.usage ? ` · ${formatUsage(result.usage)}` : '';
-      const summary = `${label} concluído em ${formatElapsed(Date.now() - startedAt)} · modelo: ${model}${usage}`;
+      const summary = t(`{label} concluído em {formatElapsed} · modelo: {model}{usage}`, { label: label, formatElapsed: formatElapsed(Date.now() - startedAt), model: model, usage: usage });
       if (started) {
         s.stop(summary);
         started = false;
@@ -63,7 +64,7 @@ export function createAgentSpinner(label: string, verbose: boolean): AgentSpinne
     },
     fail(message) {
       if (started) {
-        s.stop(fitToTerminal(`✗ ${label} falhou: ${message}`));
+        s.stop(fitToTerminal(t(`✗ {label} falhou: {message}`, { label: label, message: message })));
         started = false;
       }
     },
@@ -132,7 +133,7 @@ export function createPipelineSpinner(verbose: boolean): PipelineSpinner {
   };
   const render = (): void => {
     const elapsed = formatElapsed(Date.now() - stepStartedAt);
-    const extra = actions > 0 ? ` · ${actions} ação(ões) do agente` : '';
+    const extra = actions > 0 ? t(` · {actions} ação(ões) do agente`, { actions: actions }) : '';
     process.stdout.write(`\r\u001b[2K${clip(`${FRAMES[frame++ % FRAMES.length]} ${label} · ${elapsed}${extra}`)}`);
   };
   const closeStep = (mark: string, suffix: string): void => {

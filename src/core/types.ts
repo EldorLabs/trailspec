@@ -161,6 +161,8 @@ export interface TrailspecConfig {
   plan_repo?: string;
   code_repo?: string;
   default_adapter?: AdapterName;
+  /** Language of generated docs (spec headings/file names, skills). Missing = pt-BR (legacy projects). */
+  content_language?: 'pt-BR' | 'en';
   /** Tools chosen at init; only their skills/instruction files are generated. */
   targets?: SkillTarget[];
   /** CLIs outside the built-in set, registered at init. */

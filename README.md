@@ -170,8 +170,8 @@ my-product-plan/                   my-product-code/
 ├── architecture-map.md            ├── docs/arch-changelog.md
 ├── memory-bank/decisions/         ├── .trailspec/   (ephemeral)
 ├── stories/NNN-slug/              └── skills for the chosen tools
-│   ├── spec-negocio.md
-│   ├── spec-tecnica.md
+│   ├── business-spec.md
+│   ├── technical-spec.md
 │   ├── handoff.yaml
 │   └── result.yaml
 └── skills for the chosen tools
@@ -184,12 +184,18 @@ my-product-plan/                   my-product-code/
 - **Agnostic**: Claude Code, Gemini, OpenCode, or whichever CLI you register.
 - **Deterministic where possible**: AI decides what needs judgment; the rest is verifiable code.
 
+## Languages
+
+Trailspec speaks English and Portuguese.
+
+- **Interface** (menus, messages, errors): Portuguese when your computer language is `pt`/`pt-BR`, English otherwise. Override with `TRAILSPEC_LANG=en` or `TRAILSPEC_LANG=pt-BR`.
+- **Project content** (skills, instruction block, hook context, generated docs, `business-spec.md` or `spec-negocio.md`): set once by `init` in `.trailspec/config.yaml` (`content_language: en | pt-BR`). Change it there and run `trailspec doctor --fix`. Readers accept both languages, so an existing plan never breaks.
+
 ## Status
 
 Trailspec is **pre-release (0.1.0)** and is already used to plan a real product. The command-line API may still change.
 See the [CHANGELOG](CHANGELOG.md). Feedback, ideas and issues are very welcome.
 
-> The story artifacts keep their Portuguese file names (`spec-negocio.md`, `spec-tecnica.md`) for now.
 
 ## Made by EldorLabs
 

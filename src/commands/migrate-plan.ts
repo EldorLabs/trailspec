@@ -41,6 +41,8 @@ import {
 } from '../core/template-installer.js';
 import type { AdapterName } from '../core/types.js';
 import { createZip, extractZip, verifyZip } from '../core/zip.js';
+import { t } from '../core/i18n.js';
+import { pick, resolveContentLang } from '../core/content-lang.js';
 
 export interface PlanInventoryEntry {
   relativePath: string;
@@ -182,7 +184,7 @@ function resolveTargetPlanRepo(options: MigratePlanOptions): string {
   if (options.planRepo) {
     const resolved = path.resolve(options.planRepo);
     if (!fs.existsSync(resolved)) {
-      throw new Error(`Repositório Control Plane não encontrado: ${resolved}`);
+      throw new Error(t(`Repositório Control Plane não encontrado: {resolved}`, { resolved: resolved }));
     }
     return resolved;
   }
@@ -250,21 +252,38 @@ function buildMigrationTaskMarkdown(
 const MAX_PLAN_ATTEMPTS = 3;
 
 function buildPlanPrompt(planRepo: string, documents: number, errors: string[]): string {
-  const lines = [
-    `Execute a skill pathfinder (${skillPath(planRepo, 'pathfinder')}) no modo CONTRATO DE/PARA.`,
-    `1. Leia .trailspec/migration-manifest.yaml (mapa de ${documents} documento(s) com cabeçalhos e primeiras linhas; assets/binários só agregados por diretório).`,
-    '2. Preencha SOMENTE .trailspec/migration-plan.yaml (o esqueleto com schema e instruções já existe). Edite o arquivo; não crie outros.',
-    '3. NÃO crie arquivos Markdown e NÃO rode scripts de geração: o CLI valida o contrato e materializa tudo.',
-    '4. Leia integralmente apenas os arquivos-chave: documentos com `decision_candidate: true` quando o manifesto não bastar e os necessários para resolver contradições de versão.',
-    '5. `source_files` só aceita caminhos presentes em documents[].path do manifesto; caminhos inexistentes invalidam o plano.',
-    '6. Fases (`phases[]` do manifesto): com `promoted: true` já existe story completa — NÃO crie story para elas, mas extraia suas decisões como ADRs; fases pendentes ou sem promoção -> crie stories (pendentes: status ready ou blocked).',
-    '7. Em contradições entre documentos prevalece o mais recente: registre em `conflicts` (version_a, version_b, adopted, suggested_action). Zero invenção: marque [NÃO VERIFICADO] / [PENDENTE CURADORIA].',
-    '8. Priorize NÃO PERDER decisões: toda escolha registrada nos documentos ("decidimos", "ficou definido", alternativas descartadas) vira um item em `decisions`.',
-  ];
+  const lang = resolveContentLang(planRepo);
+  const lines = pick(lang, {
+    pt: [
+      `Execute a skill pathfinder (${skillPath(planRepo, 'pathfinder')}) no modo CONTRATO DE/PARA.`,
+      `1. Leia .trailspec/migration-manifest.yaml (mapa de ${documents} documento(s) com cabeçalhos e primeiras linhas; assets/binários só agregados por diretório).`,
+      '2. Preencha SOMENTE .trailspec/migration-plan.yaml (o esqueleto com schema e instruções já existe). Edite o arquivo; não crie outros.',
+      '3. NÃO crie arquivos Markdown e NÃO rode scripts de geração: o CLI valida o contrato e materializa tudo.',
+      '4. Leia integralmente apenas os arquivos-chave: documentos com `decision_candidate: true` quando o manifesto não bastar e os necessários para resolver contradições de versão.',
+      '5. `source_files` só aceita caminhos presentes em documents[].path do manifesto; caminhos inexistentes invalidam o plano.',
+      '6. Fases (`phases[]` do manifesto): com `promoted: true` já existe story completa — NÃO crie story para elas, mas extraia suas decisões como ADRs; fases pendentes ou sem promoção -> crie stories (pendentes: status ready ou blocked).',
+      '7. Em contradições entre documentos prevalece o mais recente: registre em `conflicts` (version_a, version_b, adopted, suggested_action). Zero invenção: marque [NÃO VERIFICADO] / [PENDENTE CURADORIA].',
+      '8. Priorize NÃO PERDER decisões: toda escolha registrada nos documentos ("decidimos", "ficou definido", alternativas descartadas) vira um item em `decisions`.',
+    ],
+    en: [
+      `Run the pathfinder skill (${skillPath(planRepo, 'pathfinder')}) in FROM/TO CONTRACT mode.`,
+      `1. Read .trailspec/migration-manifest.yaml (map of ${documents} document(s) with headings and first lines; assets/binaries only aggregated by directory).`,
+      '2. Fill in ONLY .trailspec/migration-plan.yaml (the skeleton with schema and instructions already exists). Edit that file; do not create others.',
+      '3. DO NOT create Markdown files and DO NOT run generation scripts: the CLI validates the contract and materializes everything.',
+      '4. Fully read only the key files: documents with `decision_candidate: true` when the manifest is not enough, and those needed to resolve version contradictions.',
+      '5. `source_files` only accepts paths present in the manifest\'s documents[].path; nonexistent paths invalidate the plan.',
+      '6. Phases (`phases[]` in the manifest): with `promoted: true` a complete story already exists — DO NOT create a story for them, but extract their decisions as ADRs; pending or non-promoted phases -> create stories (pending ones: status ready or blocked).',
+      '7. In contradictions between documents the most recent prevails: record them in `conflicts` (version_a, version_b, adopted, suggested_action). Zero invention: mark [NOT VERIFIED] / [PENDING CURATION].',
+      '8. Prioritize NOT LOSING decisions: every choice recorded in the documents ("we decided", "it was settled", discarded alternatives) becomes an item in `decisions`.',
+    ],
+  });
   if (errors.length > 0) {
     lines.push(
       '',
-      'A tentativa anterior foi REJEITADA pelo validador. Corrija TODOS os erros abaixo no mesmo arquivo .trailspec/migration-plan.yaml:',
+      pick(lang, {
+        pt: 'A tentativa anterior foi REJEITADA pelo validador. Corrija TODOS os erros abaixo no mesmo arquivo .trailspec/migration-plan.yaml:',
+        en: 'The previous attempt was REJECTED by the validator. Fix ALL the errors below in the same file .trailspec/migration-plan.yaml:',
+      }),
       ...errors.slice(0, 40).map((e) => `- ${e}`)
     );
   }
@@ -302,7 +321,7 @@ export async function executeMigratePlan(
   const priorState = loadMigrationState(planRepo);
   if (priorState?.cleaned && legacyFiles.length === 0) {
     throw new Error(
-      'Este Control Plane já foi migrado e limpo (.trailspec/backup.zip). Para desfazer use `trailspec migrate-plan --rollback`.'
+      t('Este Control Plane já foi migrado e limpo (.trailspec/backup.zip). Para desfazer use `trailspec migrate-plan --rollback`.')
     );
   }
   const state: MigrationState =
@@ -314,7 +333,7 @@ export async function executeMigratePlan(
   }
 
   // ---- Etapa 1: coleta determinística (preservação + promoção + manifesto) ----
-  spinner.step(`Etapa 1/3 — coletando ${legacy.length} arquivo(s) legado(s)…`);
+  spinner.step(t(`Etapa 1/3 — coletando {legacy} arquivo(s) legado(s)…`, { legacy: legacy.length }));
   let preserved = 0;
   for (const unit of units) {
     copyUnitFiles(planRepo, unit);
@@ -382,7 +401,7 @@ export async function executeMigratePlan(
   while (!plan && attempts < MAX_PLAN_ATTEMPTS && !ideHandoff) {
     attempts++;
     spinner.step(
-      `Etapa 2/3 — IA preenchendo o contrato De/Para (tentativa ${attempts}/${MAX_PLAN_ATTEMPTS})…`
+      t(`Etapa 2/3 — IA preenchendo o contrato De/Para (tentativa {attempts}/{MAX_PLAN_ATTEMPTS})…`, { attempts: attempts, MAX_PLAN_ATTEMPTS: MAX_PLAN_ATTEMPTS })
     );
     let result: AgentExecutionResult;
     try {
@@ -412,20 +431,20 @@ export async function executeMigratePlan(
       break;
     }
     if (result.exitCode !== 0) {
-      spinner.fail(`agente falhou (exit ${result.exitCode})`);
+      spinner.fail(t(`agente falhou (exit {exitCode})`, { exitCode: result.exitCode }));
       throw new Error(
-        `Agente pathfinder falhou durante migrate-plan (exit ${result.exitCode}): ${result.stderr || result.stdout}`
+        t(`Agente pathfinder falhou durante migrate-plan (exit {exitCode}): {v}`, { exitCode: result.exitCode, v: result.stderr || result.stdout })
       );
     }
     const check = fs.existsSync(planPath)
       ? validateMigrationPlan(fs.readFileSync(planPath, 'utf8'), knownPaths)
-      : { errors: ['.trailspec/migration-plan.yaml não foi gerado.'] };
+      : { errors: [t('.trailspec/migration-plan.yaml não foi gerado.')] };
     if ('plan' in check && check.plan) plan = check.plan;
     else errors = check.errors;
   }
 
   if (ideHandoff) {
-    spinner.succeed('Modo IDE: preencha .trailspec/migration-plan.yaml e rode `trailspec migrate-plan` novamente.');
+    spinner.succeed(t('Modo IDE: preencha .trailspec/migration-plan.yaml e rode `trailspec migrate-plan` novamente.'));
     const indexResult = rebuildIndex(planRepo);
     return {
       planRepo,
@@ -441,17 +460,17 @@ export async function executeMigratePlan(
   }
 
   if (!plan) {
-    spinner.fail('contrato De/Para inválido');
+    spinner.fail(t('contrato De/Para inválido'));
     throw new Error(
-      `migration-plan.yaml inválido após ${attempts} tentativa(s) (arquivo mantido em ${planPath} para ajuste manual; rode novamente para a IA corrigir):\n${errors
+      t(`migration-plan.yaml inválido após {attempts} tentativa(s) (arquivo mantido em {planPath} para ajuste manual; rode novamente para a IA corrigir):\n{errors}`, { attempts: attempts, planPath: planPath, errors: errors
         .slice(0, 15)
         .map((e) => `- ${e}`)
-        .join('\n')}`
+        .join('\n') })
     );
   }
 
   // ---- Etapa 3: materialização determinística + índice ----
-  spinner.step('Etapa 3/3 — materializando constitution, architecture-map, ADRs, stories e relatório…');
+  spinner.step(t('Etapa 3/3 — materializando constitution, architecture-map, ADRs, stories e relatório…'));
   const materialized = materializeMigrationPlan(plan, {
     planRepo,
     units,
@@ -461,13 +480,13 @@ export async function executeMigratePlan(
   state.consolidated = true;
   saveMigrationState(planRepo, state);
 
-  spinner.step('Etapa 3/3 — indexando memória (FTS5)…');
+  spinner.step(t('Etapa 3/3 — indexando memória (FTS5)…'));
   const indexResult = rebuildIndex(planRepo);
 
   const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
   const totalUsage = sumUsage(usages);
   spinner.succeed(
-    `Migração concluída em ${seconds}s · ${materialized.adrs.length} ADR(s), ${materialized.stories.length} story(ies), ${promotedIds.size} fase(s) promovida(s) · ${indexResult.indexedCount} doc(s) indexado(s)${reusedPlan ? ' · plano reaproveitado (sem agente)' : ''}${totalUsage ? ` · IA: ${formatUsage(totalUsage)}` : ''}`
+    t(`Migração concluída em {seconds}s · {adrs} ADR(s), {stories} story(ies), {size} fase(s) promovida(s) · {indexedCount} doc(s) indexado(s){v}{v2}`, { seconds: seconds, adrs: materialized.adrs.length, stories: materialized.stories.length, size: promotedIds.size, indexedCount: indexResult.indexedCount, v: reusedPlan ? t(' · plano reaproveitado (sem agente)') : '', v2: totalUsage ? ` · IA: ${formatUsage(totalUsage)}` : '' })
   );
 
   return {
@@ -529,13 +548,13 @@ export async function executeMigrateCleanup(options: CleanupOptions = {}): Promi
 
   if (!state) {
     throw new Error(
-      'Nenhuma migração por fases encontrada (.trailspec/migration-state.json). Rode `trailspec migrate-plan` primeiro.'
+      t('Nenhuma migração por fases encontrada (.trailspec/migration-state.json). Rode `trailspec migrate-plan` primeiro.')
     );
   }
   const pending = Object.entries(state.units).filter(([, u]) => u.status !== 'done');
   if (pending.length > 0 || !state.consolidated) {
     throw new Error(
-      `Migração incompleta — limpeza bloqueada. Unidades não concluídas: ${pending.map(([id]) => id).join(', ') || '(nenhuma)'}${state.consolidated ? '' : '; materialização do plano pendente'}. Rode \`trailspec migrate-plan\` novamente para retomar.`
+      t(`Migração incompleta — limpeza bloqueada. Unidades não concluídas: {v}{v2}. Rode \`trailspec migrate-plan\` novamente para retomar.`, { v: pending.map(([id]) => id).join(', ') || t('(nenhuma)'), v2: state.consolidated ? '' : t('; materialização do plano pendente') })
     );
   }
 
@@ -553,10 +572,10 @@ export async function executeMigrateCleanup(options: CleanupOptions = {}): Promi
   });
   if (missing.length > 0) {
     throw new Error(
-      `Limpeza bloqueada: ${missing.length} arquivo(s) sem cópia íntegra no padrão Trailspec (ex.: ${missing
+      t(`Limpeza bloqueada: {missing} arquivo(s) sem cópia íntegra no padrão Trailspec (ex.: {missing2}). Rode \`trailspec migrate-plan\` novamente.`, { missing: missing.length, missing2: missing
         .slice(0, 3)
         .map((m) => m.from)
-        .join(', ')}). Rode \`trailspec migrate-plan\` novamente.`
+        .join(', ') })
     );
   }
 
@@ -566,10 +585,10 @@ export async function executeMigrateCleanup(options: CleanupOptions = {}): Promi
   const notIndexed = files.filter((f) => /\.(md|txt|ya?ml)$/i.test(f.to) && !indexed.has(f.to));
   if (notIndexed.length > 0) {
     throw new Error(
-      `Limpeza bloqueada: ${notIndexed.length} documento(s) legado(s) não estão no índice de memória (ex.: ${notIndexed
+      t(`Limpeza bloqueada: {notIndexed} documento(s) legado(s) não estão no índice de memória (ex.: {notIndexed2}).`, { notIndexed: notIndexed.length, notIndexed2: notIndexed
         .slice(0, 3)
         .map((m) => m.from)
-        .join(', ')}).`
+        .join(', ') })
     );
   }
 
@@ -588,7 +607,7 @@ export async function executeMigrateCleanup(options: CleanupOptions = {}): Promi
   const names = new Set(entries.map((e) => e.name));
   if (entries.length !== files.length || files.some((f) => !names.has(f.from))) {
     fs.rmSync(tmpZip, { force: true });
-    throw new Error('Backup inválido (contagem de entradas divergente). Nenhum arquivo foi removido.');
+    throw new Error(t('Backup inválido (contagem de entradas divergente). Nenhum arquivo foi removido.'));
   }
   fs.renameSync(tmpZip, zipPath);
 
@@ -635,7 +654,7 @@ export async function executeMigrateRollback(
   const planRepo = resolveTargetPlanRepo(options);
   const zipPath = backupZipPath(planRepo);
   if (!fs.existsSync(zipPath)) {
-    throw new Error(`Backup não encontrado: ${zipPath}`);
+    throw new Error(t(`Backup não encontrado: {zipPath}`, { zipPath: zipPath }));
   }
   await verifyZip(zipPath);
   const restored = await extractZip(zipPath, planRepo);

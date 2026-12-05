@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { t } from './i18n.js';
 
 /**
  * Minimal streaming ZIP writer/reader (no external dependency).
@@ -58,7 +59,7 @@ export async function createZip(
   entries: ZipInputEntry[]
 ): Promise<{ count: number; bytes: number }> {
   if (entries.length > 0xffff) {
-    throw new Error(`ZIP suporta até 65535 arquivos (recebido: ${entries.length}).`);
+    throw new Error(t(`ZIP suporta até 65535 arquivos (recebido: {entries}).`, { entries: entries.length }));
   }
   fs.mkdirSync(path.dirname(zipPath), { recursive: true });
   const fd = await fs.promises.open(zipPath, 'w');
@@ -108,7 +109,7 @@ export async function createZip(
         csize += buf.length;
       }
       if (usize > MAX_U32 || csize > MAX_U32) {
-        throw new Error(`Arquivo grande demais para ZIP sem ZIP64 (> 4 GiB): ${entry.name}`);
+        throw new Error(t(`Arquivo grande demais para ZIP sem ZIP64 (> 4 GiB): {entry}`, { entry: entry.name }));
       }
 
       const descriptor = Buffer.alloc(16);
@@ -138,7 +139,7 @@ export async function createZip(
     for (const buf of central) await write(buf);
     const cdSize = offset - cdStart;
     if (offset > MAX_U32) {
-      throw new Error('Backup excede 4 GiB (limite do ZIP sem ZIP64).');
+      throw new Error(t('Backup excede 4 GiB (limite do ZIP sem ZIP64).'));
     }
     const eocd = Buffer.alloc(22);
     eocd.writeUInt32LE(0x06054b50, 0);
@@ -157,11 +158,11 @@ export async function listZip(zipPath: string): Promise<ZipEntryInfo[]> {
   const fd = await fs.promises.open(zipPath, 'r');
   try {
     const { size } = await fd.stat();
-    if (size < 22) throw new Error(`ZIP inválido (muito pequeno): ${zipPath}`);
+    if (size < 22) throw new Error(t(`ZIP inválido (muito pequeno): {zipPath}`, { zipPath: zipPath }));
     const tail = Buffer.alloc(22);
     await fd.read(tail, 0, 22, size - 22);
     if (tail.readUInt32LE(0) !== 0x06054b50) {
-      throw new Error(`ZIP inválido (EOCD ausente): ${zipPath}`);
+      throw new Error(t(`ZIP inválido (EOCD ausente): {zipPath}`, { zipPath: zipPath }));
     }
     const count = tail.readUInt16LE(10);
     const cdSize = tail.readUInt32LE(12);
@@ -173,7 +174,7 @@ export async function listZip(zipPath: string): Promise<ZipEntryInfo[]> {
     let pos = 0;
     for (let i = 0; i < count; i++) {
       if (cd.readUInt32LE(pos) !== 0x02014b50) {
-        throw new Error('ZIP inválido (diretório central corrompido).');
+        throw new Error(t('ZIP inválido (diretório central corrompido).'));
       }
       const nameLen = cd.readUInt16LE(pos + 28);
       const extraLen = cd.readUInt16LE(pos + 30);
@@ -200,7 +201,7 @@ async function* readEntry(zipPath: string, info: ZipEntryInfo): AsyncGenerator<B
     const header = Buffer.alloc(30);
     await fd.read(header, 0, 30, info.localOffset);
     if (header.readUInt32LE(0) !== 0x04034b50) {
-      throw new Error(`ZIP corrompido (header local inválido): ${info.name}`);
+      throw new Error(t(`ZIP corrompido (header local inválido): {info}`, { info: info.name }));
     }
     const dataStart = info.localOffset + 30 + header.readUInt16LE(26) + header.readUInt16LE(28);
     const raw = fs.createReadStream(zipPath, {

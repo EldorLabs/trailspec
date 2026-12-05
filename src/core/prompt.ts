@@ -1,4 +1,5 @@
 import readline from 'node:readline';
+import { t } from './i18n.js';
 
 /**
  * Minimal single/multi select that never leaves duplicated lines on screen.
@@ -130,7 +131,7 @@ function run<T extends string>(opts: RunOptions<T>): Promise<T[] | PromptCancel>
         const value = opts.options[cursor]!.value;
         if (!opts.multiple) return finish([value]);
         if (opts.required && selected.size === 0) {
-          error = 'Marque ao menos uma opção com a barra de espaço.';
+          error = t('Marque ao menos uma opção com a barra de espaço.');
         } else {
           return finish(opts.options.filter((o) => selected.has(o.value)).map((o) => o.value));
         }
