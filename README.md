@@ -39,7 +39,7 @@ Everything is **Markdown + YAML versioned in Git**: human-readable, auditable wi
 ## How it works
 
 ```mermaid
-%%{init: {'theme': 'base', 'themeVariables': {'lineColor': '#8B5CF6'}}}%%
+%%{init: {'theme': 'base', 'themeVariables': {'lineColor': '#D42C49'}}}%%
 flowchart LR
     A([Idea]):::edge --> B
 
@@ -58,13 +58,13 @@ flowchart LR
     D --> E
     G --> H["chronicler<br/>documents"]:::plan --> I([result.yaml<br/>+ updated memory]):::edge
 
-    classDef edge fill:#0B1020,stroke:#8B5CF6,stroke-width:2px,color:#F5F3FF
-    classDef plan fill:#6D28D9,stroke:#4C1D95,stroke-width:2px,color:#FFFFFF
-    classDef exec fill:#4C1D95,stroke:#2E1065,stroke-width:2px,color:#FFFFFF
-    classDef contract fill:#EDE9FE,stroke:#8B5CF6,stroke-width:2px,stroke-dasharray:5 3,color:#2E1065
-    style CP fill:#8B5CF6,fill-opacity:0.1,stroke:#8B5CF6,stroke-dasharray:4 3,color:#7C3AED
-    style EP fill:#8B5CF6,fill-opacity:0.1,stroke:#8B5CF6,stroke-dasharray:4 3,color:#7C3AED
-    linkStyle default stroke:#8B5CF6,stroke-width:2px
+    classDef edge fill:#0B1020,stroke:#D42C49,stroke-width:2px,color:#FFF1F3
+    classDef plan fill:#B8213D,stroke:#8E1A31,stroke-width:2px,color:#FFFFFF
+    classDef exec fill:#8E1A31,stroke:#4A0F1D,stroke-width:2px,color:#FFFFFF
+    classDef contract fill:#FDE8EC,stroke:#D42C49,stroke-width:2px,stroke-dasharray:5 3,color:#4A0F1D
+    style CP fill:#D42C49,fill-opacity:0.1,stroke:#D42C49,stroke-dasharray:4 3,color:#B8213D
+    style EP fill:#D42C49,fill-opacity:0.1,stroke:#D42C49,stroke-dasharray:4 3,color:#B8213D
+    linkStyle default stroke:#D42C49,stroke-width:2px
 ```
 
 You talk to **`navigator`** in product language. Trailspec works out which stage each story is in and triggers the

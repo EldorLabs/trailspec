@@ -2,12 +2,12 @@
   <title>Trailspec</title>
   <defs>
     <linearGradient id="g" x1="0" y1="64" x2="64" y2="0" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#4C1D95"/>
-      <stop offset="1" stop-color="#8B5CF6"/>
+      <stop offset="0" stop-color="#8E1A31"/>
+      <stop offset="1" stop-color="#D42C49"/>
     </linearGradient>
     <radialGradient id="halo">
-      <stop offset="0" stop-color="#A78BFA" stop-opacity="0.9"/>
-      <stop offset="1" stop-color="#A78BFA" stop-opacity="0"/>
+      <stop offset="0" stop-color="#F2788C" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#F2788C" stop-opacity="0"/>
     </radialGradient>
   </defs>
   <style>
@@ -61,10 +61,10 @@
   <circle class="n1 box" cx="12" cy="50" r="7" fill="url(#g)"/>
   <circle class="n2 box" cx="32" cy="30" r="7" fill="url(#g)"/>
   <g class="dia box"><rect x="45" y="9" width="14" height="14" rx="3.5" transform="rotate(45 52 16)" fill="url(#g)"/></g>
-  <circle class="ring box" cx="52" cy="16" r="9" fill="none" stroke="#A78BFA" stroke-width="1.6"/>
-  <circle class="spark" r="3" fill="#C4B5FD">
+  <circle class="ring box" cx="52" cy="16" r="9" fill="none" stroke="#F2788C" stroke-width="1.6"/>
+  <circle class="spark" r="3" fill="#F9B4C0">
     <animateMotion dur="6s" repeatCount="indefinite" calcMode="linear" keyPoints="0;1;1" keyTimes="0;0.3;1" path="M12 50 C 22 50, 22 30, 32 30 S 44 40, 52 16"/>
   </circle>
 
-  <text class="word box" x="78" y="44" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="36" font-weight="700" letter-spacing="-0.5"><tspan fill="#0B1020">Trail</tspan><tspan fill="#8B5CF6">spec</tspan></text>
+  <text class="word box" x="78" y="44" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="36" font-weight="700" letter-spacing="-0.5"><tspan fill="#0B1020">Trail</tspan><tspan fill="#D42C49">spec</tspan></text>
 </svg>

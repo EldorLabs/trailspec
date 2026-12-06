@@ -36,6 +36,9 @@ import { executeValidate } from './commands/validate.js';
 import { readTrailspecConfig } from './core/template-installer.js';
 import type { AdapterName, PlaneRole, SkillTarget } from './core/types.js';
 import { t } from './core/i18n.js';
+import { formatRootHelp } from './core/help.js';
+import { VERSION } from './core/version.js';
+import { colorLevel, logoBlock } from './core/brand.js';
 
 function parseTargetsOption(raw?: string): SkillTarget[] | undefined {
   if (!raw) return undefined;
@@ -62,8 +65,18 @@ export function buildProgram(): Command {
     .description(
       'Protocolo aberto e CLI local-first separando Control Plane (*-plan) de Execution Plane (*-code).'
     )
-    .version('0.1.0')
+    .version(VERSION)
     .option('--verbose', t('Exibe logs brutos completos da execução dos agentes no terminal'));
+
+  // `--version`: the pixel-art mark on a color terminal, the bare number everywhere else (scripts).
+  (program as unknown as NodeJS.EventEmitter).prependListener('option:version', () => {
+    const block = colorLevel() > 0 ? logoBlock(VERSION, t('Planejamento separado da execução, versionado no Git.')) : '';
+    process.stdout.write(block ? ['', block, '', ''].join('\n') : `${VERSION}\n`);
+    process.exit(0);
+  });
+
+  // Grouped, branded overview instead of commander's flat list; per-command help is unchanged.
+  program.helpInformation = () => formatRootHelp(program, VERSION);
 
   const isVerboseEnabled = (): boolean =>
     Boolean(program.opts<{ verbose?: boolean }>().verbose);
@@ -215,7 +228,7 @@ export function buildProgram(): Command {
     });
 
   program
-    .command('hook')
+    .command('hook', { hidden: true })
     .description(t('Hooks determinísticos para agentes (uso interno). Eventos: user-prompt, session-start.'))
     .argument('<event>', 'Evento do hook (user-prompt | session-start)')
     .action(async (event: string) => {

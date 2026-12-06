@@ -18,6 +18,7 @@ import {
 import type { SkillTarget } from '../core/types.js';
 import { executeInit } from './init.js';
 import { t } from '../core/i18n.js';
+import { markGlyph } from '../core/brand.js';
 import { resolveContentLang } from '../core/content-lang.js';
 
 export type CheckLevel = 'ok' | 'warn' | 'fail';
@@ -237,7 +238,7 @@ export function executeDoctor(options: DoctorOptions = {}): DoctorResult {
 }
 
 function render(r: DoctorResult): void {
-  clack.intro(`Trailspec doctor — ${path.basename(r.dir)}`);
+  clack.intro(`${markGlyph(0)}  Trailspec doctor — ${path.basename(r.dir)}`);
   for (const c of r.checks) {
     const line = `${c.message}${c.level !== 'ok' && c.fixable && !r.fixed ? t(' (corrigível com --fix)') : ''}`;
     if (c.level === 'ok') clack.log.success(line);

@@ -9,6 +9,7 @@ import {
 import { readTrailspecConfig } from '../core/template-installer.js';
 import { listStories, type StoryStage, type StoryStatus } from '../core/story-stage.js';
 import { t } from '../core/i18n.js';
+import { markGlyph } from '../core/brand.js';
 
 /** Execution Plane view: local config + ledger (.trailspec/state.json). */
 export function executeStatus(targetDir?: string): {
@@ -115,7 +116,7 @@ export function executePlanStatus(options: StatusOptions = {}): StatusResult {
 }
 
 function render(r: StatusResult): void {
-  clack.intro(`Trailspec status — ${path.basename(r.planRepo)}`);
+  clack.intro(`${markGlyph(0)}  Trailspec status — ${path.basename(r.planRepo)}`);
   if (r.stories.length === 0) {
     clack.log.info(t('Nenhuma história em stories/.'));
   }

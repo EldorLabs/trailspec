@@ -27,6 +27,8 @@ import {
 } from './migrate-plan.js';
 import { runMigrateCleanupFlow } from './migrate-cleanup-flow.js';
 import { t } from '../core/i18n.js';
+import { colorLevel, logoBlock, markGlyph } from '../core/brand.js';
+import { VERSION } from '../core/version.js';
 import { pick, resolveContentLang, type ContentLang } from '../core/content-lang.js';
 
 // ---------------------------------------------------------------------------
@@ -1008,7 +1010,10 @@ export async function executeClackInit(options: {
   const cwd = path.resolve(options.cwd ?? process.cwd());
   const context = detectInitContext(cwd);
 
-  clack.intro('⚡ Trailspec — Onboarding Interativo');
+  if (colorLevel() > 0) {
+    console.log(['', logoBlock(VERSION, t('Planejamento separado da execução, versionado no Git.')), ''].join('\n'));
+  }
+  clack.intro(`${markGlyph(0)}  Trailspec — ${t('Onboarding Interativo')}`);
 
   // -------------------------------------------------------------------------
   // 1. Mode selection
