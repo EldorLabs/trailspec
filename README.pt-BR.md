@@ -13,7 +13,7 @@
 um mapa confiável do produto: o que foi decidido, por quê, e qual é o próximo passo.
 
 [![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-D42C49.svg)](LICENSE)
-[![Node](https://img.shields.io/badge/node-%E2%89%A520-8E1A31.svg)](package.json)
+[![Node](https://img.shields.io/badge/node-%E2%89%A522.13-8E1A31.svg)](package.json)
 [![Local-first](https://img.shields.io/badge/local--first-sem%20nuvem-B8213D.svg)](#princípios)
 [![Status](https://img.shields.io/badge/status-pré--lançamento-E0556B.svg)](CHANGELOG.md)
 
@@ -87,7 +87,7 @@ O `init` detecta as CLIs de agente instaladas (Claude Code, Gemini/Antigravity, 
 para você escolher e gera arquivos **só** das ferramentas marcadas. Precisa de outra CLI, ou de um fork?
 A opção **Outros** cadastra o binário e a pasta de skills dela.
 
-Requer **Node.js 20 ou superior**.
+Requer **Node.js 22.13 ou superior** (o índice de memória usa o `node:sqlite` embutido).
 
 ## O que ele traz
 

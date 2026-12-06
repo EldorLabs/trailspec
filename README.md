@@ -13,7 +13,7 @@
 a reliable map of the product: what was decided, why, and what comes next.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-D42C49.svg)](LICENSE)
-[![Node](https://img.shields.io/badge/node-%E2%89%A520-8E1A31.svg)](package.json)
+[![Node](https://img.shields.io/badge/node-%E2%89%A522.13-8E1A31.svg)](package.json)
 [![Local-first](https://img.shields.io/badge/local--first-no%20cloud-B8213D.svg)](#principles)
 [![Status](https://img.shields.io/badge/status-pre--release-E0556B.svg)](CHANGELOG.md)
 
@@ -87,7 +87,7 @@ trailspec init
 unchecked so you choose, and generates files **only** for the tools you pick. Need another CLI, or a fork?
 The **Other** option registers its binary and skills folder.
 
-Requires **Node.js 20 or newer**.
+Requires **Node.js 22.13 or newer** (the memory index uses the built-in `node:sqlite`).
 
 ## What you get
 

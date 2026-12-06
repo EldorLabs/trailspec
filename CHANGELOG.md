@@ -37,5 +37,6 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - Modelos resolvidos apenas por `.trailspec/config.yaml` ou `--model`; nenhum nome de modelo fixo no código.
 
 ### Corrigido
+- Versão mínima do Node corrigida para 22.13: o índice de memória usa `node:sqlite`, que não existe no Node 20, então o CLI não iniciava lá. `engines`, README, selo e matriz do CI (agora Node 22 e 24) foram atualizados.
 - Aviso `ExperimentalWarning: SQLite` não é mais exibido.
 - Histórias entregues sem `result.yaml` e pastas só com `legacy/` não aparecem mais como trabalho pendente.
