@@ -12,10 +12,10 @@
 **Trailspec** é um protocolo aberto e uma CLI *local-first* que dá aos seus agentes de IA
 um mapa confiável do produto: o que foi decidido, por quê, e qual é o próximo passo.
 
-[![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-6D28D9.svg)](LICENSE)
-[![Node](https://img.shields.io/badge/node-%E2%89%A520-4C1D95.svg)](package.json)
-[![Local-first](https://img.shields.io/badge/local--first-sem%20nuvem-8B5CF6.svg)](#princípios)
-[![Status](https://img.shields.io/badge/status-pré--lançamento-A78BFA.svg)](CHANGELOG.md)
+[![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-D42C49.svg)](LICENSE)
+[![Node](https://img.shields.io/badge/node-%E2%89%A520-8E1A31.svg)](package.json)
+[![Local-first](https://img.shields.io/badge/local--first-sem%20nuvem-B8213D.svg)](#princípios)
+[![Status](https://img.shields.io/badge/status-pré--lançamento-E0556B.svg)](CHANGELOG.md)
 
 </div>
 
@@ -199,7 +199,7 @@ ainda pode mudar. Veja o [CHANGELOG](CHANGELOG.md). Feedback, ideias e issues s�
 ## Feito pela EldorLabs
 
 <a href="https://eldorlabs.com">
-  <img alt="EldorLabs" src="https://img.shields.io/badge/EldorLabs-engenharia%20com%20alma-6D28D9?style=for-the-badge">
+  <img alt="EldorLabs" src="https://img.shields.io/badge/EldorLabs-engenharia%20com%20alma-5A189A?style=for-the-badge">
 </a>
 
 > **Inventamos produtos para devolver fascínio à tecnologia.**
