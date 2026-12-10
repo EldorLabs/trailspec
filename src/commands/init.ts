@@ -29,6 +29,7 @@ import { runMigrateCleanupFlow } from './migrate-cleanup-flow.js';
 import { t } from '../core/i18n.js';
 import { colorLevel, logoBlock, markGlyph } from '../core/brand.js';
 import { VERSION } from '../core/version.js';
+import { executionPlaneNotice } from '../core/setup-notice.js';
 import { pick, resolveContentLang, type ContentLang } from '../core/content-lang.js';
 
 // ---------------------------------------------------------------------------
@@ -1315,6 +1316,9 @@ export async function executeClackInit(options: {
       .join('\n'),
     t('Setup concluído')
   );
+
+  const codeNotice = executionPlaneNotice(dualResult.codeResult);
+  if (codeNotice) clack.note(codeNotice, t('Repositório de código'));
 
   // -------------------------------------------------------------------------
   // 6. Bootstrap offer (whenever Execution Plane already contains code)

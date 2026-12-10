@@ -38,6 +38,7 @@ import { readTrailspecConfig } from './core/template-installer.js';
 import type { AdapterName, PlaneRole, SkillTarget } from './core/types.js';
 import { t } from './core/i18n.js';
 import { formatRootHelp } from './core/help.js';
+import { executionPlaneNotice } from './core/setup-notice.js';
 import { VERSION } from './core/version.js';
 import { colorLevel, logoBlock } from './core/brand.js';
 
@@ -135,6 +136,8 @@ export function buildProgram(): Command {
             `[trailspec init] Stack detectada: ${result.detectedStack.languages.join(', ')} (${result.detectedStack.manifests.join(', ')})`
           );
         }
+        const notice = result.role === 'execution-plane' ? executionPlaneNotice(result) : undefined;
+        if (notice) console.log(`\n${notice}`);
         if (result.legacyPlanFiles && result.legacyPlanFiles.length > 0) {
           const isTTY = Boolean((process.stdout as { isTTY?: boolean }).isTTY);
           if (isTTY) {
@@ -172,6 +175,8 @@ export function buildProgram(): Command {
             `[trailspec init] Stack detectada: ${dual.codeResult.detectedStack.languages.join(', ')} (${dual.codeResult.detectedStack.manifests.join(', ')})`
           );
         }
+        const codeNotice = executionPlaneNotice(dual.codeResult);
+        if (codeNotice) console.log(`\n${codeNotice}`);
         if (opts.bootstrap) {
           const boot = await executeBootstrap({
             codeRepo: dual.codeResult.targetDir,
