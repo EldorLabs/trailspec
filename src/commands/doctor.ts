@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as clack from '@clack/prompts';
 import { isBinaryAvailable, findCustomTool } from '../core/agent-adapter.js';
-import { TRAILSPEC_HOOK_COMMAND, TRAILSPEC_SESSION_HOOK_COMMAND } from '../core/claude-hooks.js';
+import { TRAILSPEC_GUARD_HOOK_COMMAND, TRAILSPEC_HOOK_COMMAND, TRAILSPEC_SESSION_HOOK_COMMAND } from '../core/claude-hooks.js';
 import { getMemoryIndexPath, rebuildIndex } from '../core/memory-index.js';
 import {
   controlPlaneInstructionBlock,
@@ -161,12 +161,14 @@ export function runChecks(dir: string): DoctorCheck[] {
         const has = (event: string, command: string): boolean =>
           Boolean(settings.hooks?.[event]?.some((e) => e.hooks?.some((h) => h.command === command)));
         hooked =
-          has('UserPromptSubmit', TRAILSPEC_HOOK_COMMAND) && has('SessionStart', TRAILSPEC_SESSION_HOOK_COMMAND);
+          has('UserPromptSubmit', TRAILSPEC_HOOK_COMMAND) &&
+          has('SessionStart', TRAILSPEC_SESSION_HOOK_COMMAND) &&
+          (config.guard === false || has('PreToolUse', TRAILSPEC_GUARD_HOOK_COMMAND));
       } catch {
         hooked = false;
       }
       if (hooked) add('hook', 'ok', t('Hook do Claude Code registrado.'));
-      else add('hook', 'warn', t('Hooks do Trailspec (`UserPromptSubmit` e `SessionStart`) ausentes em .claude/settings.json.'), true);
+      else add('hook', 'warn', t('Hooks do Trailspec (`UserPromptSubmit`, `SessionStart` e `PreToolUse`) ausentes em .claude/settings.json.'), true);
     }
 
     // Memory index

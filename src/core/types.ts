@@ -163,6 +163,8 @@ export interface TrailspecConfig {
   default_adapter?: AdapterName;
   /** Language of generated docs (spec headings/file names, skills). Missing = pt-BR (legacy projects). */
   content_language?: 'pt-BR' | 'en';
+  /** Control Plane only: `false` turns off the PreToolUse boundary guard. */
+  guard?: boolean;
   /** Tools chosen at init; only their skills/instruction files are generated. */
   targets?: SkillTarget[];
   /** CLIs outside the built-in set, registered at init. */

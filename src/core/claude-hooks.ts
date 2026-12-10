@@ -3,6 +3,8 @@ import path from 'node:path';
 
 export const TRAILSPEC_HOOK_COMMAND = 'trailspec hook user-prompt';
 export const TRAILSPEC_SESSION_HOOK_COMMAND = 'trailspec hook session-start';
+export const TRAILSPEC_GUARD_HOOK_COMMAND = 'trailspec hook pre-tool-use';
+export const TRAILSPEC_GUARD_MATCHER = 'Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit';
 
 interface HookEntry {
   matcher?: string;
@@ -41,6 +43,16 @@ export function ensureClaudeHooks(repoDir: string): 'created' | 'updated' | 'unc
       hooks: [{ type: 'command', command: TRAILSPEC_SESSION_HOOK_COMMAND, timeout: 10 }],
     });
     hooks.SessionStart = sessionEntries;
+    changed = true;
+  }
+  // Boundary guard: the planner must not change the code repository (see core/guard.ts).
+  const guardEntries = Array.isArray(hooks.PreToolUse) ? hooks.PreToolUse : [];
+  if (!guardEntries.some((e) => e.hooks?.some((h) => h.command === TRAILSPEC_GUARD_HOOK_COMMAND))) {
+    guardEntries.push({
+      matcher: TRAILSPEC_GUARD_MATCHER,
+      hooks: [{ type: 'command', command: TRAILSPEC_GUARD_HOOK_COMMAND, timeout: 10 }],
+    });
+    hooks.PreToolUse = guardEntries;
     changed = true;
   }
   if (!changed) return 'unchanged';

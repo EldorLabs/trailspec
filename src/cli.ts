@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as clack from '@clack/prompts';
 import { Command } from 'commander';
-import { buildUserPromptContext, resetHookSession } from './commands/hook.js';
+import { buildPreToolUseBlock, buildUserPromptContext, resetHookSession } from './commands/hook.js';
 import { listAdrs, setAdrStatus } from './commands/adr.js';
 import { executeCheckpoint, parseDecisionArg } from './commands/checkpoint.js';
 import { executeAnswer, listBlockingQuestions, readStorySpec } from './commands/answer.js';
@@ -229,15 +229,24 @@ export function buildProgram(): Command {
 
   program
     .command('hook', { hidden: true })
-    .description(t('Hooks determinísticos para agentes (uso interno). Eventos: user-prompt, session-start.'))
-    .argument('<event>', 'Evento do hook (user-prompt | session-start)')
+    .description(t('Hooks determinísticos para agentes (uso interno). Eventos: user-prompt, session-start, pre-tool-use.'))
+    .argument('<event>', 'Evento do hook (user-prompt | session-start | pre-tool-use)')
     .action(async (event: string) => {
-      if (event !== 'user-prompt' && event !== 'session-start') {
+      if (event !== 'user-prompt' && event !== 'session-start' && event !== 'pre-tool-use') {
         throw new Error(`Evento de hook desconhecido: ${event}`);
       }
       let raw = '';
       if (!process.stdin.isTTY) {
         for await (const chunk of process.stdin) raw += String(chunk);
+      }
+      if (event === 'pre-tool-use') {
+        // Exit code 2 blocks the tool call and shows stderr to the model.
+        const blocked = buildPreToolUseBlock(raw);
+        if (blocked) {
+          process.stderr.write(`${blocked}\n`);
+          process.exitCode = 2;
+        }
+        return;
       }
       if (event === 'session-start') {
         resetHookSession(raw);

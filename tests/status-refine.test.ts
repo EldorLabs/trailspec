@@ -178,7 +178,9 @@ describe('hook determinístico do Claude Code', () => {
     assert.equal(ensureClaudeHooks(dir), 'unchanged');
     const settings = JSON.parse(fs.readFileSync(path.join(dir, '.claude/settings.json'), 'utf8'));
     assert.deepEqual(settings.permissions.allow, ['Bash(ls)']);
-    assert.equal(settings.hooks.PreToolUse.length, 1);
+    // the user's own PreToolUse hook is kept first; the Trailspec guard is appended once
+    assert.equal(settings.hooks.PreToolUse.length, 2);
+    assert.equal(settings.hooks.PreToolUse[0].hooks[0].command, 'echo x');
     assert.equal(settings.hooks.UserPromptSubmit.length, 1);
     assert.equal(settings.hooks.UserPromptSubmit[0].hooks[0].command, TRAILSPEC_HOOK_COMMAND);
 

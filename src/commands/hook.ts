@@ -6,6 +6,7 @@ import { countProposedAdrs } from './adr.js';
 import { listStories } from '../core/story-stage.js';
 import { readTrailspecConfig } from '../core/template-installer.js';
 import { pick, resolveContentLang } from '../core/content-lang.js';
+import { evaluateGuard, type GuardInput } from '../core/guard.js';
 
 /**
  * Deterministic context for the Claude Code `UserPromptSubmit` hook (zero LLM cost).
@@ -236,4 +237,24 @@ export function resetHookSession(rawInput: string, cwd = process.cwd()): boolean
   delete state.sessions[sessionId];
   saveState(planRepo, state);
   return true;
+}
+
+/**
+ * `PreToolUse` hook: blocks planner actions that belong to the code session (see core/guard.ts).
+ * Returns the message Claude Code shows the model when the call is blocked, or undefined to allow it.
+ * Fails open on any problem so a bug here can never lock the user out of their own session.
+ */
+export function buildPreToolUseBlock(rawInput: string, cwd = process.cwd()): string | undefined {
+  try {
+    if ((process.env.TRAILSPEC_GUARD ?? '').toLowerCase() === 'off') return undefined;
+    const input = JSON.parse(rawInput) as GuardInput;
+    const planRepo = findControlPlane(input.cwd ?? cwd);
+    if (!planRepo) return undefined;
+    const config = readTrailspecConfig(planRepo);
+    if (config?.guard === false) return undefined;
+    const decision = evaluateGuard(input, { planRepo, codeRepo: config?.code_repo });
+    return decision.allow ? undefined : decision.reason;
+  } catch {
+    return undefined;
+  }
 }

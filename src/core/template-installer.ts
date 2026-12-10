@@ -442,6 +442,7 @@ export function ensureControlPlaneBase(
     version: '1.0',
     role: 'control-plane',
     content_language: lang,
+    ...(existingConfig?.guard === false ? { guard: false } : {}),
     ...(effectiveCodeRepo ? { code_repo: effectiveCodeRepo } : {}),
     ...(effectiveAdapter ? { default_adapter: effectiveAdapter } : {}),
     targets,
