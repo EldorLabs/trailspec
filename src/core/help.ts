@@ -10,7 +10,7 @@ interface HelpGroup {
 function groups(): HelpGroup[] {
   return [
     { title: t('Começar'), commands: ['init', 'bootstrap', 'migrate-plan'] },
-    { title: t('Fluxo da história'), commands: ['refine', 'answer', 'validate', 'run'] },
+    { title: t('Fluxo da história'), commands: ['refine', 'answer', 'validate', 'run', 'close'] },
     { title: t('Memória e decisões'), commands: ['status', 'memory', 'checkpoint', 'adr'] },
     { title: t('Manutenção'), commands: ['doctor'] },
   ];
@@ -26,6 +26,7 @@ function summaries(): Record<string, string> {
     answer: t('Responde as perguntas bloqueantes'),
     validate: t('Valida o handoff.yaml da história'),
     run: t('Executa a história a partir do handoff.yaml'),
+    close: t('Fecha uma história feita fora do run'),
     status: t('Estágio das histórias e próximo passo'),
     memory: t('Indexa e consulta a memória (FTS5)'),
     checkpoint: t('Registra a conversa na memória antes do /clear'),

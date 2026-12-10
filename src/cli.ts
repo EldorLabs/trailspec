@@ -9,6 +9,7 @@ import { buildPreToolUseBlock, buildUserPromptContext, resetHookSession } from '
 import { listAdrs, setAdrStatus } from './commands/adr.js';
 import { executeCheckpoint, parseDecisionArg } from './commands/checkpoint.js';
 import { executeAnswer, listBlockingQuestions, readStorySpec } from './commands/answer.js';
+import { executeClose, type CloseStatus } from './commands/close.js';
 import { runMigrateCleanupFlow } from './commands/migrate-cleanup-flow.js';
 import { executeDoctor } from './commands/doctor.js';
 import { executeRefine } from './commands/refine.js';
@@ -345,6 +346,48 @@ export function buildProgram(): Command {
         t(`[trailspec answer] {answered} resposta(s) registrada(s); {remaining} pergunta(s) em aberto{v}.`, { answered: result.answered, remaining: result.remaining, v: result.statusChanged ? t('; história desbloqueada (status: ready)') : '' })
       );
     });
+
+  program
+    .command('close')
+    .description(
+      t('Fecha uma história executada fora do `trailspec run` (por exemplo, por uma sessão de código), registrando result.yaml manual com as evidências.')
+    )
+    .argument('<story-path>', t('Pasta da história (ex: stories/100-lancamento)'))
+    .requiredOption('--note <texto>', t('O que foi feito e como foi verificado (obrigatório)'))
+    .option('--status <status>', t('completed | partial | blocked (padrão: completed)'))
+    .option('--pr <ref...>', t('Pull request(s) relacionados (URL ou número)'))
+    .option('--commit <sha...>', t('Commit(s) relacionados'))
+    .option('--branch <nome>', t('Branch da entrega'))
+    .option('--force', t('Substitui um result.yaml existente'))
+    .option('--plan-repo <path>', t('Caminho do repositório Control Plane'))
+    .action(
+      (
+        storyPath: string,
+        opts: { note: string; status?: string; pr?: string[]; commit?: string[]; branch?: string; force?: boolean; planRepo?: string }
+      ) => {
+        const result = executeClose({
+          storyPath,
+          note: opts.note,
+          ...(opts.status ? { status: opts.status as CloseStatus } : {}),
+          ...(opts.pr?.length ? { pullRequests: opts.pr } : {}),
+          ...(opts.commit?.length ? { commits: opts.commit } : {}),
+          ...(opts.branch ? { branch: opts.branch } : {}),
+          ...(opts.force ? { force: true } : {}),
+          ...(opts.planRepo ? { planRepo: opts.planRepo } : {}),
+        });
+        console.log(
+          t(`[trailspec close] {storyId}: {status} (result.yaml manual {action}){v}.`, {
+            storyId: result.storyId,
+            status: result.status,
+            action: result.replaced ? t('substituído') : t('gravado'),
+            v: result.specStatusSet ? t(`; spec marcada como {specStatus}`, { specStatus: result.specStatusSet }) : '',
+          })
+        );
+        if (result.hadHandoff) {
+          console.log(t('Aviso: esta história tem handoff.yaml; o caminho padrão é `trailspec run`. O fechamento manual fica registrado como execution: manual.'));
+        }
+      }
+    );
 
   program
     .command('doctor')
