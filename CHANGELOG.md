@@ -5,6 +5,9 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 ## [Não lançado]
 
 ### Adicionado
+- Guarda de fronteira do planejador (hook `PreToolUse`, `trailspec hook pre-tool-use`): no Control Plane bloqueia edição fora do plano, ferramentas de build, `gh` que altera (PR, release, workflow), `git` que altera repositório fora do plano e escrita no repositório de código. Leituras seguem livres; falha aberta; desative com `TRAILSPEC_GUARD=off` ou `guard: false` no `config.yaml`.
+- `trailspec close <história> --note ...`: fecha uma história executada fora do `run` gravando `result.yaml` com `execution: manual` e as evidências (`--pr`, `--commit`, `--branch`); marca a spec como `done` quando concluída.
+- O `init` do Execution Plane lista os arquivos que adicionou a um repositório existente e sugere como commitá-los (branch própria, ou só esses arquivos se houver outro trabalho em andamento).
 - Menu de ajuda reorganizado: `trailspec --help` agrupa os comandos (Começar, Fluxo da história, Memória e decisões, Manutenção) com resumos de uma linha, esconde o comando interno `hook` e segue o idioma da interface. Comandos novos sem grupo aparecem em "Outros".
 - Marca no terminal: `trailspec --version` e o início do `init` interativo mostram a logo em Braille com degradê (só em terminal com cor; sem cor ou em pipe, `--version` imprime apenas o número). `NO_COLOR` e `FORCE_COLOR` são respeitados.
 - Suporte multilíngue. **Interface:** menus, mensagens, avisos e erros aparecem em português quando o idioma do computador é `pt`/`pt-BR` e em inglês nos demais casos (ordem: `TRAILSPEC_LANG`, `LC_ALL`, `LC_MESSAGES`, `LANG`, `LANGUAGE`, idioma do sistema). **Conteúdo do projeto:** `content_language` (`pt-BR` ou `en`) em `.trailspec/config.yaml`, definido no `init`, escolhe skills, bloco de instruções, template de ADR, contexto do hook, prompts e documentos gerados. Projetos antigos sem o campo continuam em português. Para mudar o idioma do conteúdo, edite o campo e rode `trailspec doctor --fix`.
@@ -37,6 +40,8 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - Modelos resolvidos apenas por `.trailspec/config.yaml` ou `--model`; nenhum nome de modelo fixo no código.
 
 ### Corrigido
+- Control Plane: `.trailspec/` deixou de ser ignorado por inteiro; só os temporários (`index.db*`, `hook-state.json`, `backup.zip`, logs) ficam fora do Git, e `config.yaml` e os registros da migração são versionados. `doctor` avisa sobre o ignore antigo e `doctor --fix` migra. O Execution Plane continua ignorando a pasta toda.
+- Skills `navigator` e `chronicler`: o planejador nunca integra nem abre PR (pede à sessão de código), só marca "concluída" com confirmação do usuário, só envia briefing a sessão confirmada, não inventa caminhos nem fatos, lê a mensagem externa inteira e usa `trailspec close` na execução manual. O `navigator` ficou mais curto (menos tokens).
 - Versão mínima do Node corrigida para 22.13: o índice de memória usa `node:sqlite`, que não existe no Node 20, então o CLI não iniciava lá. `engines`, README, selo e matriz do CI (agora Node 22 e 24) foram atualizados.
 - Aviso `ExperimentalWarning: SQLite` não é mais exibido.
 - Histórias entregues sem `result.yaml` e pastas só com `legacy/` não aparecem mais como trabalho pendente.

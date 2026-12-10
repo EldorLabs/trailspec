@@ -81,5 +81,8 @@ control_plane_sync:
   architecture_map_notes: "Components and boundaries updated according to the delivery."
 ```
 
+### Manual execution (without `trailspec run`)
+If the story was executed outside `run` (for example by a code session from a briefing), do not hand-write `result.yaml`: use `trailspec close stories/<story_id> --note "<what was done and how it was verified>" --pr <ref> --commit <sha>`. It writes the `result.yaml` marked `execution: manual` with the evidence. Close only after the user's confirmation.
+
 ## 4. Completion Criterion
 The closing is only complete when `docs/arch-changelog.md`, the ADRs promoted in `memory-bank/decisions/` (when applicable), `architecture-map.md` and `result.yaml` are consistent with each other and with no discrepancy against the `git diff` and `.trailspec/state.json`.
