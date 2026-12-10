@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import yaml from 'js-yaml';
-import { ensureGitignoreEntry, readTrailspecConfig } from './template-installer.js';
+import { ensureControlPlaneGitignore, readTrailspecConfig } from './template-installer.js';
 import { t } from './i18n.js';
 
 export type MemoryDocType = 'constitution' | 'architecture' | 'adr' | 'story' | 'legacy';
@@ -331,7 +331,7 @@ export function rebuildIndex(planRepoPath: string): MemoryIndexResult {
     throw new Error(t(`Repositório Control Plane não encontrado: {planRepo}`, { planRepo: planRepo }));
   }
 
-  ensureGitignoreEntry(planRepo, '.trailspec/');
+  ensureControlPlaneGitignore(planRepo);
 
   const indexPath = getMemoryIndexPath(planRepo);
   fs.mkdirSync(path.dirname(indexPath), { recursive: true });

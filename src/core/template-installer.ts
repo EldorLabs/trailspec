@@ -330,6 +330,67 @@ export function ensureGitignoreEntry(repoDir: string, entry: string): 'created' 
   return 'appended';
 }
 
+/** Temporary files of a Control Plane's `.trailspec/`; everything else there is versioned. */
+export const CONTROL_PLANE_IGNORED = [
+  '.trailspec/index.db',
+  '.trailspec/index.db-*',
+  '.trailspec/hook-state.json',
+  '.trailspec/backup.zip',
+  '.trailspec/logs/',
+  '.trailspec/*.log',
+] as const;
+
+const CONTROL_PLANE_IGNORE_HEADER = '# Trailspec: temporary files (config, migration records and memory stay versioned)';
+const WHOLE_FOLDER_IGNORE = /^\.trailspec\/?$/;
+
+export function gitignoreState(repoDir: string): { wholeFolder: boolean; granular: boolean } {
+  const gitignorePath = path.join(repoDir, '.gitignore');
+  const lines = fs.existsSync(gitignorePath)
+    ? fs.readFileSync(gitignorePath, 'utf8').split(/\r?\n/).map((l) => l.trim())
+    : [];
+  return {
+    wholeFolder: lines.some((l) => WHOLE_FOLDER_IGNORE.test(l)),
+    granular: CONTROL_PLANE_IGNORED.every((entry) => lines.includes(entry)),
+  };
+}
+
+/**
+ * Control Plane `.gitignore`: ignore only the temporary files inside `.trailspec/`, so the config
+ * and the migration records travel with the repository (a clone elsewhere keeps its context).
+ * A project that ignores the whole folder is left alone unless `migrateLegacy` is set
+ * (`trailspec doctor --fix`), because that line may be intentional.
+ */
+export function ensureControlPlaneGitignore(
+  repoDir: string,
+  options: { migrateLegacy?: boolean } = {}
+): 'created' | 'appended' | 'updated' | 'unchanged' {
+  const gitignorePath = path.join(repoDir, '.gitignore');
+  const existed = fs.existsSync(gitignorePath);
+  const original = existed ? fs.readFileSync(gitignorePath, 'utf8') : '';
+  const eol = original.includes('\r\n') ? '\r\n' : '\n';
+  let lines = original.length > 0 ? original.split(/\r?\n/) : [];
+  if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+
+  const state = gitignoreState(repoDir);
+  if (state.wholeFolder && !options.migrateLegacy) return 'unchanged';
+  if (!state.wholeFolder && state.granular) return 'unchanged';
+
+  const block = [CONTROL_PLANE_IGNORE_HEADER, ...CONTROL_PLANE_IGNORED];
+  const legacyAt = lines.findIndex((l) => WHOLE_FOLDER_IGNORE.test(l.trim()));
+  let action: 'created' | 'appended' | 'updated';
+  if (legacyAt >= 0) {
+    lines = lines.filter((l) => !WHOLE_FOLDER_IGNORE.test(l.trim()));
+    lines.splice(legacyAt, 0, ...block.filter((entry) => !lines.includes(entry)));
+    action = 'updated';
+  } else {
+    const missing = block.filter((entry) => entry.startsWith('#') ? !lines.includes(entry) : !lines.map((l) => l.trim()).includes(entry));
+    lines.push(...missing);
+    action = existed ? 'appended' : 'created';
+  }
+  fs.writeFileSync(gitignorePath, `${lines.join(eol)}${eol}`, 'utf8');
+  return action;
+}
+
 export function writeTrailspecConfig(repoDir: string, config: TrailspecConfig): string {
   const trailspecDir = path.join(repoDir, '.trailspec');
   fs.mkdirSync(trailspecDir, { recursive: true });
@@ -353,6 +414,8 @@ export interface ControlPlaneBaseOptions {
   customTools?: CustomTool[];
   adapter?: TrailspecConfig['default_adapter'];
   preserveExistingConfig?: boolean;
+  /** Replace a legacy whole-folder `.trailspec/` ignore with the granular one (doctor --fix). */
+  migrateLegacyGitignore?: boolean;
   /** Language of generated docs/skills; default: existing config, else the user's locale. */
   contentLanguage?: ContentLang;
 }
@@ -423,7 +486,9 @@ export function ensureControlPlaneBase(
   createFileIfMissing(path.join(storiesDir, '.gitkeep'), '');
   fileActions['stories/'] = 'ensured';
 
-  fileActions['.gitignore'] = ensureGitignoreEntry(resolvedDir, '.trailspec/');
+  fileActions['.gitignore'] = ensureControlPlaneGitignore(resolvedDir, {
+    ...(options.migrateLegacyGitignore ? { migrateLegacy: true } : {}),
+  });
 
   for (const target of targets) {
     const instructionActions = writeInstructionFile(resolvedDir, 'control-plane', target, lang);

@@ -4,7 +4,7 @@ import * as clack from '@clack/prompts';
 import { isBinaryAvailable, findCustomTool } from '../core/agent-adapter.js';
 import { TRAILSPEC_GUARD_HOOK_COMMAND, TRAILSPEC_HOOK_COMMAND, TRAILSPEC_SESSION_HOOK_COMMAND } from '../core/claude-hooks.js';
 import { getMemoryIndexPath, rebuildIndex } from '../core/memory-index.js';
-import {
+import { gitignoreState,
   controlPlaneInstructionBlock,
   SKILLS_BY_ROLE,
   TRAILSPEC_MARKER_END,
@@ -192,9 +192,21 @@ export function runChecks(dir: string): DoctorCheck[] {
   }
 
   // .gitignore
-  const gi = path.join(dir, '.gitignore');
-  const ignored = fs.existsSync(gi) && /^\.trailspec\/?$/m.test(fs.readFileSync(gi, 'utf8'));
-  add('gitignore', ignored ? 'ok' : 'warn', ignored ? t('.trailspec/ ignorado pelo Git.') : t('.trailspec/ não está no .gitignore.'), true);
+  if (config.role === 'control-plane') {
+    // The Control Plane versions its config and migration records; only temporary files are ignored.
+    const state = gitignoreState(dir);
+    if (state.wholeFolder) {
+      add('gitignore', 'warn', t('.trailspec/ inteiro está ignorado pelo Git: config.yaml e os registros da migração não são versionados. `doctor --fix` ignora só os arquivos temporários.'), true);
+    } else if (state.granular) {
+      add('gitignore', 'ok', t('.trailspec/: só os arquivos temporários são ignorados pelo Git (a configuração é versionada).'));
+    } else {
+      add('gitignore', 'warn', t('Os arquivos temporários de .trailspec/ não estão no .gitignore.'), true);
+    }
+  } else {
+    const gi = path.join(dir, '.gitignore');
+    const ignored = fs.existsSync(gi) && /^\.trailspec\/?$/m.test(fs.readFileSync(gi, 'utf8'));
+    add('gitignore', ignored ? 'ok' : 'warn', ignored ? t('.trailspec/ ignorado pelo Git.') : t('.trailspec/ não está no .gitignore.'), true);
+  }
 
   return checks;
 }
@@ -210,7 +222,7 @@ function applyFixes(dir: string, checks: DoctorCheck[]): void {
   };
   if (config.role === 'control-plane') {
     if (needs('skills') || needs('instructions') || needs('hook') || needs('gitignore')) {
-      ensureControlPlaneBase(dir, { ...base, preserveExistingConfig: true });
+      ensureControlPlaneBase(dir, { ...base, preserveExistingConfig: true, migrateLegacyGitignore: true });
     }
     if (needs('index')) rebuildIndex(dir);
   } else if (needs('skills') || needs('gitignore')) {
