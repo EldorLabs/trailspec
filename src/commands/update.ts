@@ -136,6 +136,18 @@ function updateOne(dir: string, dryRun: boolean): RepoUpdate {
   return { dir, role, outcome: changes.length > 0 ? 'updated' : 'current', changes };
 }
 
+/** The Trailspec repository that contains `dir` (so it also works from a subfolder). */
+function findRepoRoot(dir: string): string | undefined {
+  let current = path.resolve(dir);
+  for (let i = 0; i < 8; i++) {
+    if (readTrailspecConfig(current)) return current;
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  return undefined;
+}
+
 /** Repositories to update: the given ones (or cwd), the registered ones with --all, and the linked plane of each. */
 export function collectRepos(options: UpdateOptions): string[] {
   const cwd = options.cwd ?? process.cwd();
@@ -146,7 +158,7 @@ export function collectRepos(options: UpdateOptions): string[] {
     roots.push(...found);
   }
   if (options.all) roots.push(...listRegisteredRepos());
-  if (!options.scan && !options.all) roots.push(...(options.dirs?.length ? options.dirs.map((d) => path.resolve(cwd, d)) : [cwd]));
+  if (!options.scan && !options.all) roots.push(...(options.dirs?.length ? options.dirs.map((d) => path.resolve(cwd, d)) : [findRepoRoot(cwd) ?? cwd]));
 
   const out = new Set<string>();
   for (const root of roots) {

@@ -417,6 +417,10 @@ export function buildProgram(): Command {
     .command('check')
     .description(t('Confere escopo, critérios de aceite e secops da fase aberta'))
     .action(async () => emit(await checkPhase()));
+  phaseCommand.addHelpText(
+    'after',
+    `\n${t('Onde rodar: dentro do repositório de CÓDIGO, na sessão do seu agente (o comando /trailspec-run faz isso por você).')}\n\n${t('Exemplo:')}\n  trailspec phase start stories/001-nome   ${t('abre a primeira fase')}\n  trailspec phase check                    ${t('confere escopo e critérios de aceite')}\n  trailspec phase start                    ${t('próxima fase (ou retoma a execução)')}\n  trailspec phase finish --review APPROVED ${t('encerra a história')}\n`
+  );
   phaseCommand
     .command('finish')
     .description(t('Encerra a história: documentação, result.yaml e limpeza (todas as fases devem estar aprovadas)'))
@@ -436,6 +440,10 @@ export function buildProgram(): Command {
     .option('--all', t('Atualiza todos os repositórios já usados nesta máquina'))
     .option('--scan <pasta>', t('Procura repositórios Trailspec dentro da pasta e os atualiza'))
     .option('--dry-run', t('Só mostra o que seria atualizado'))
+    .addHelpText(
+      'after',
+      `\n${t('Onde rodar: dentro do repositório de planejamento OU do de código; os dois funcionam e o par vinculado é atualizado junto.')}\n\n${t('Exemplos:')}\n  trailspec update                       ${t('este repositório e o par vinculado')}\n  trailspec update --all                 ${t('todos os repositórios já usados nesta máquina (registro em ~/.trailspec/repos.json)')}\n  trailspec update --scan E:\\development ${t('procura repositórios Trailspec na pasta, atualiza e registra')}\n  trailspec update --dry-run             ${t('mostra o que mudaria, sem alterar nada')}\n\n${t('Atualiza: skills, comandos de barra, hooks (incluindo a guarda), blocos de instrução, .gitignore e o índice.')}\n`
+    )
     .action((dirs: string[], opts: { all?: boolean; scan?: string; dryRun?: boolean }) => {
       const result = executeUpdate({
         ...(dirs.length ? { dirs } : {}),

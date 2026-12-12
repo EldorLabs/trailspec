@@ -90,3 +90,13 @@ test('update skips folders that are not Trailspec repos and forgets deleted ones
   assert.ok(all.repos.some((r) => r.dir === path.resolve(gone) && r.outcome === 'missing'));
   assert.ok(!listRegisteredRepos().includes(path.resolve(gone)));
 });
+
+test('update works from the code repo and from a subfolder, always reaching the linked plan', () => {
+  const { plan, code } = pair();
+  fs.writeFileSync(path.join(plan, '.claude', 'skills', 'navigator', 'SKILL.md'), 'velha\n');
+  const sub = path.join(code, 'src', 'deep');
+  fs.mkdirSync(sub, { recursive: true });
+  const result = executeUpdate({ silent: true, cwd: sub });
+  assert.deepEqual(result.repos.map((r) => r.dir).sort(), [path.resolve(code), path.resolve(plan)].sort());
+  assert.match(fs.readFileSync(path.join(plan, '.claude', 'skills', 'navigator', 'SKILL.md'), 'utf8'), /Navigator/);
+});
