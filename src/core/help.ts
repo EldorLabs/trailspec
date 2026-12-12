@@ -12,7 +12,7 @@ function groups(): HelpGroup[] {
     { title: t('Começar'), commands: ['init', 'bootstrap', 'migrate-plan'] },
     { title: t('Fluxo da história'), commands: ['refine', 'answer', 'validate', 'run', 'close'] },
     { title: t('Memória e decisões'), commands: ['status', 'memory', 'checkpoint', 'adr'] },
-    { title: t('Manutenção'), commands: ['doctor'] },
+    { title: t('Manutenção'), commands: ['doctor', 'update'] },
   ];
 }
 
@@ -32,6 +32,7 @@ function summaries(): Record<string, string> {
     checkpoint: t('Registra a conversa na memória antes do /clear'),
     adr: t('Lista e revisa os ADRs'),
     doctor: t('Verifica a instalação (--fix corrige)'),
+    update: t('Atualiza skills, hooks e instruções dos repositórios'),
   };
 }
 

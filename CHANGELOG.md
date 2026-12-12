@@ -5,6 +5,10 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 ## [Não lançado]
 
 ### Adicionado
+- `trailspec update [pastas…] [--all] [--scan <pasta>] [--dry-run]`: atualiza skills, hooks (inclui a guarda), blocos de instrução e `.gitignore` do repositório atual e do par vinculado (plano ↔ código); `--all` percorre todos os repositórios já usados nesta máquina (registro em `~/.trailspec/repos.json`, alterável com `TRAILSPEC_HOME`), `--scan` procura repositórios dentro de uma pasta. Mostra os arquivos alterados e preserva o conteúdo do usuário e a configuração.
+- O hook `UserPromptSubmit` reforça o carregamento da skill `navigator` (até 3 vezes por sessão) quando o transcrito não mostra nenhuma skill de planejamento carregada.
+- `trailspec doctor` avisa sobre arquivos `.md` soltos em `.claude/skills/`, que o Claude Code ignora (só descobre `<nome>/SKILL.md`).
+- Skills: o `navigator` responde de volta à sessão que fez o pedido e dá respostas curtas a perguntas simples; o `scout` pesquisa memória e registros antes de perguntar ao solicitante.
 - Guarda de fronteira do planejador (hook `PreToolUse`, `trailspec hook pre-tool-use`): no Control Plane bloqueia edição fora do plano, ferramentas de build, `gh` que altera (PR, release, workflow), `git` que altera repositório fora do plano e escrita no repositório de código. Leituras seguem livres; falha aberta; desative com `TRAILSPEC_GUARD=off` ou `guard: false` no `config.yaml`.
 - `trailspec close <história> --note ...`: fecha uma história executada fora do `run` gravando `result.yaml` com `execution: manual` e as evidências (`--pr`, `--commit`, `--branch`); marca a spec como `done` quando concluída.
 - O `init` do Execution Plane lista os arquivos que adicionou a um repositório existente e sugere como commitá-los (branch própria, ou só esses arquivos se houver outro trabalho em andamento).

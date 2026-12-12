@@ -10,6 +10,7 @@ import { listAdrs, setAdrStatus } from './commands/adr.js';
 import { executeCheckpoint, parseDecisionArg } from './commands/checkpoint.js';
 import { executeAnswer, listBlockingQuestions, readStorySpec } from './commands/answer.js';
 import { executeClose, type CloseStatus } from './commands/close.js';
+import { executeUpdate } from './commands/update.js';
 import { runMigrateCleanupFlow } from './commands/migrate-cleanup-flow.js';
 import { executeDoctor } from './commands/doctor.js';
 import { executeRefine } from './commands/refine.js';
@@ -393,6 +394,25 @@ export function buildProgram(): Command {
         }
       }
     );
+
+  program
+    .command('update')
+    .description(
+      t('Atualiza skills, hooks, blocos de instrução e .gitignore dos repositórios Trailspec (este, o par vinculado, ou todos os já usados).')
+    )
+    .argument('[dirs...]', t('Repositórios a atualizar (padrão: o diretório atual)'))
+    .option('--all', t('Atualiza todos os repositórios já usados nesta máquina'))
+    .option('--scan <pasta>', t('Procura repositórios Trailspec dentro da pasta e os atualiza'))
+    .option('--dry-run', t('Só mostra o que seria atualizado'))
+    .action((dirs: string[], opts: { all?: boolean; scan?: string; dryRun?: boolean }) => {
+      const result = executeUpdate({
+        ...(dirs.length ? { dirs } : {}),
+        ...(opts.all ? { all: true } : {}),
+        ...(opts.scan ? { scan: opts.scan } : {}),
+        ...(opts.dryRun ? { dryRun: true } : {}),
+      });
+      if (result.repos.some((r) => r.outcome === 'failed')) process.exitCode = 1;
+    });
 
   program
     .command('doctor')

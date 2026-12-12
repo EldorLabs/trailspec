@@ -30,6 +30,7 @@ import { t } from '../core/i18n.js';
 import { colorLevel, logoBlock, markGlyph } from '../core/brand.js';
 import { VERSION } from '../core/version.js';
 import { executionPlaneNotice } from '../core/setup-notice.js';
+import { registerRepo } from '../core/registry.js';
 import { pick, resolveContentLang, type ContentLang } from '../core/content-lang.js';
 
 // ---------------------------------------------------------------------------
@@ -284,7 +285,14 @@ function buildExecutionPlaneBlock(
 // Core init logic
 // ---------------------------------------------------------------------------
 
+/** Configures one plane and remembers the repository so `trailspec update --all` can find it. */
 export function executeInit(options: InitOptions): InitResult {
+  const result = initPlane(options);
+  registerRepo(result.targetDir);
+  return result;
+}
+
+function initPlane(options: InitOptions): InitResult {
   const targetDir = path.resolve(options.targetDir ?? process.cwd());
   const targets: SkillTarget[] = options.targets ?? ['agent', 'claude', 'opencode'];
   const fileActions: Record<string, string> = {};
