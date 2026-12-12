@@ -11,6 +11,7 @@ import { executeCheckpoint, parseDecisionArg } from './commands/checkpoint.js';
 import { executeAnswer, listBlockingQuestions, readStorySpec } from './commands/answer.js';
 import { executeClose, type CloseStatus } from './commands/close.js';
 import { executeUpdate } from './commands/update.js';
+import { checkPhase, finishStory, phaseStatus, startPhase, type PhaseOutcome } from './commands/phase.js';
 import { runMigrateCleanupFlow } from './commands/migrate-cleanup-flow.js';
 import { executeDoctor } from './commands/doctor.js';
 import { executeRefine } from './commands/refine.js';
@@ -394,6 +395,37 @@ export function buildProgram(): Command {
         }
       }
     );
+
+  const phaseCommand = program
+    .command('phase')
+    .description(
+      t('Execução interativa: a sessão do seu agente é o executor e estes comandos são as ferramentas determinísticas dela (start, check, finish, status).')
+    );
+  const emit = (outcome: PhaseOutcome): void => {
+    console.log(outcome.text);
+    if (outcome.exitCode !== 0) process.exitCode = outcome.exitCode;
+  };
+  phaseCommand
+    .command('start')
+    .description(t('Abre a próxima fase pendente e mostra o que fazer (retoma de onde parou)'))
+    .argument('[story-path]', t('Pasta da história (omita para retomar a execução em andamento)'))
+    .option('--continue', t('Tenta de novo uma fase parada pelo circuit breaker, depois que o usuário decidiu como seguir'))
+    .action((storyPath: string | undefined, opts: { continue?: boolean }) =>
+      emit(startPhase({ ...(storyPath ? { storyPath } : {}), ...(opts.continue ? { continueHalted: true } : {}) }))
+    );
+  phaseCommand
+    .command('check')
+    .description(t('Confere escopo, critérios de aceite e secops da fase aberta'))
+    .action(async () => emit(await checkPhase()));
+  phaseCommand
+    .command('finish')
+    .description(t('Encerra a história: documentação, result.yaml e limpeza (todas as fases devem estar aprovadas)'))
+    .option('--review <veredito>', t('APPROVED ou CHANGES_REQUESTED, quando o handoff exige code review'))
+    .action((opts: { review?: string }) => emit(finishStory({ ...(opts.review ? { review: opts.review } : {}) })));
+  phaseCommand
+    .command('status')
+    .description(t('Mostra as fases e o estado da execução em andamento'))
+    .action(() => emit(phaseStatus()));
 
   program
     .command('update')

@@ -83,7 +83,7 @@ export class CircuitBreakerError extends Error {
   }
 }
 
-function findControlPlaneRoot(storyDir: string): string {
+export function findControlPlaneRoot(storyDir: string): string {
   let current = path.resolve(storyDir);
   for (let i = 0; i < 6; i++) {
     if (
@@ -100,7 +100,7 @@ function findControlPlaneRoot(storyDir: string): string {
   return path.resolve(storyDir, '..', '..');
 }
 
-function resolveTargetRepoPath(
+export function resolveTargetRepoPath(
   storyDir: string,
   planRepo: string,
   targetRepoField: string
@@ -119,7 +119,7 @@ function resolveTargetRepoPath(
   return fromPlanRoot;
 }
 
-function writeCurrentTaskProjection(
+export function writeCurrentTaskProjection(
   targetRepo: string,
   handoff: HandoffContract,
   phase: PhaseSpec
@@ -149,7 +149,7 @@ function writeCurrentTaskProjection(
   return filePath;
 }
 
-function ensureArchChangelogUpdated(
+export function ensureArchChangelogUpdated(
   targetRepo: string,
   handoff: HandoffContract,
   ledger: ExecutionLedger
@@ -179,7 +179,7 @@ function ensureArchChangelogUpdated(
   return updatedFiles;
 }
 
-function ensureArchitectureMapUpdated(
+export function ensureArchitectureMapUpdated(
   planRepo: string,
   handoff: HandoffContract,
   ledger: ExecutionLedger
@@ -206,7 +206,7 @@ function ensureArchitectureMapUpdated(
   return true;
 }
 
-function buildResultContract(
+export function buildResultContract(
   handoff: HandoffContract,
   ledger: ExecutionLedger
 ): ResultContract {
@@ -252,7 +252,7 @@ function buildResultContract(
   };
 }
 
-function cleanupEphemeralTrailspecFiles(targetRepo: string): void {
+export function cleanupEphemeralTrailspecFiles(targetRepo: string): void {
   const trailspecDir = path.join(targetRepo, '.trailspec');
   if (!fs.existsSync(trailspecDir)) return;
 
