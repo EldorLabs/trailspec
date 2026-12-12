@@ -354,6 +354,7 @@ export const en: Record<string, string> = {
   "ZIP inválido (EOCD ausente): {zipPath}": "Invalid ZIP (EOCD missing): {zipPath}",
   "ZIP inválido (diretório central corrompido).": "Invalid ZIP (corrupted central directory).",
   "ZIP corrompido (header local inválido): {info}": "Corrupted ZIP (invalid local header): {info}",
+  "{name}: o comando /trailspec-run existe só neste repositório de código. Abra uma sessão nova do agente aqui para ele aparecer.": "{name}: the /trailspec-run command exists only in this code repository. Open a new agent session here for it to appear.",
   "Onde rodar: dentro do repositório de planejamento OU do de código; os dois funcionam e o par vinculado é atualizado junto.": "Where to run: inside the planning OR the code repository; both work and the linked pair is updated together.",
   "Exemplos:": "Examples:",
   "este repositório e o par vinculado": "this repository and its linked pair",

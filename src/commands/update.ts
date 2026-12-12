@@ -198,6 +198,9 @@ function render(r: UpdateResult): void {
     else clack.log.warn(`${name}: ${repo.message ?? ''}`);
   }
   const changed = r.repos.filter((x) => x.outcome === 'updated').length;
+  for (const repo of r.repos.filter((x) => x.role === 'execution-plane' && x.outcome !== 'skipped' && x.outcome !== 'missing' && x.outcome !== 'failed')) {
+    clack.log.info(t(`{name}: o comando /trailspec-run existe só neste repositório de código. Abra uma sessão nova do agente aqui para ele aparecer.`, { name: path.basename(repo.dir) }));
+  }
   clack.outro(
     r.dryRun
       ? t('Nada foi alterado. Rode sem --dry-run para atualizar.')
