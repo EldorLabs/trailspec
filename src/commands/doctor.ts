@@ -137,8 +137,21 @@ export function runChecks(dir: string): DoctorCheck[] {
   if (problems.length === 0) add('skills', 'ok', t('Skills instaladas e atualizadas ({count} por ferramenta).', { count: skillNames.length }));
   else add('skills', 'warn', t('Skills: {list}{more}.', { list: problems.slice(0, 4).join('; '), more: problems.length > 4 ? ` … (+${problems.length - 4})` : '' }), true);
 
-  // Slash commands (/trailspec-run) of the Execution Plane
+  // Slash commands (/trailspec-run) and the workspace guard of the Execution Plane
   if (role === 'execution-plane') {
+    if (targets.includes('claude') && config.guard !== false) {
+      let guarded = false;
+      try {
+        const settings = JSON.parse(fs.readFileSync(path.join(dir, '.claude', 'settings.json'), 'utf8')) as {
+          hooks?: Record<string, Array<{ hooks?: Array<{ command?: string }> }> | undefined>;
+        };
+        guarded = Boolean(settings.hooks?.PreToolUse?.some((e) => e.hooks?.some((h) => h.command === TRAILSPEC_GUARD_HOOK_COMMAND)));
+      } catch {
+        guarded = false;
+      }
+      if (guarded) add('hook', 'ok', t('Guarda do workspace registrada (o agente de código fica dentro do repositório durante a história).'));
+      else add('hook', 'warn', t('Guarda do workspace (`PreToolUse`) ausente em .claude/settings.json.'), true);
+    }
     const stale: string[] = [];
     for (const target of targets) {
       for (const name of EXECUTION_COMMANDS) {
@@ -258,7 +271,7 @@ function applyFixes(dir: string, checks: DoctorCheck[]): void {
       ensureControlPlaneBase(dir, { ...base, preserveExistingConfig: true, migrateLegacyGitignore: true });
     }
     if (needs('index')) rebuildIndex(dir);
-  } else if (needs('skills') || needs('gitignore') || needs('commands')) {
+  } else if (needs('skills') || needs('gitignore') || needs('commands') || needs('hook')) {
     executeInit({
       role: 'execution-plane',
       targetDir: dir,

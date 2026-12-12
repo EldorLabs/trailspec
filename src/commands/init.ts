@@ -32,6 +32,7 @@ import { colorLevel, logoBlock, markGlyph } from '../core/brand.js';
 import { VERSION } from '../core/version.js';
 import { executionPlaneNotice } from '../core/setup-notice.js';
 import { registerRepo } from '../core/registry.js';
+import { ensureClaudeHooks } from '../core/claude-hooks.js';
 import { pick, resolveContentLang, type ContentLang } from '../core/content-lang.js';
 
 // ---------------------------------------------------------------------------
@@ -369,6 +370,11 @@ function initPlane(options: InitOptions): InitResult {
   };
   writeTrailspecConfig(targetDir, config);
   fileActions['.trailspec/config.yaml'] = 'written';
+
+  if (targets.includes('claude')) {
+    // While a story runs, the code agent stays inside this repository (core/workspace-guard.ts).
+    fileActions['.claude/settings.json'] = ensureClaudeHooks(targetDir, { guardOnly: true });
+  }
 
   const installedSkills = [
     ...installSkillsForRole(targetDir, 'execution-plane', targets, lang),

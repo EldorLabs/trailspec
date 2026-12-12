@@ -32,8 +32,8 @@ export interface GuardDecision {
   reason?: string;
 }
 
-const FILE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
-const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
+export const FILE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
+export const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
 
 /** Tools that only make sense when working on the code repository. */
 const BUILD_TOOLS = new Set([
@@ -64,21 +64,21 @@ const GIT_ALWAYS_MUTATING = new Set([
   'cherry-pick', 'revert', 'clean', 'stash', 'am', 'apply', 'add', 'rm', 'mv', 'init',
 ]);
 
-const FS_MUTATORS = new Set([
+export const FS_MUTATORS = new Set([
   'rm', 'rmdir', 'rd', 'del', 'erase', 'mv', 'move', 'cp', 'copy', 'mkdir', 'md', 'touch', 'tee',
   'chmod', 'chown', 'ln', 'ni', 'new-item', 'remove-item', 'move-item', 'copy-item', 'set-content',
   'add-content', 'out-file', 'clear-content', 'rename-item', 'ren',
 ]);
 
-const WRAPPERS = new Set(['sudo', 'command', 'env', 'time', 'nohup', 'exec']);
+export const WRAPPERS = new Set(['sudo', 'command', 'env', 'time', 'nohup', 'exec']);
 
-function isInside(child: string, parent: string): boolean {
+export function isInside(child: string, parent: string): boolean {
   const rel = path.relative(parent, child);
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }
 
 /** Resolves a path written in a shell command; undefined when it depends on the shell. */
-function resolveShellPath(raw: string, cwd: string): string | undefined {
+export function resolveShellPath(raw: string, cwd: string): string | undefined {
   let p = raw;
   if (!p || p.includes('$') || p.includes('`') || p.includes('*')) return undefined;
   if (p === '~' || p.startsWith('~/') || p.startsWith('~\\')) p = path.join(os.homedir(), p.slice(1));
@@ -93,7 +93,7 @@ interface Statement {
 }
 
 /** Splits a command line into statements and tokens, honoring quotes; backslashes stay literal. */
-function parseCommand(command: string): Statement[] {
+export function parseCommand(command: string): Statement[] {
   const statements: Statement[] = [];
   let tokens: string[] = [];
   let current = '';
@@ -139,11 +139,11 @@ function parseCommand(command: string): Statement[] {
   return statements;
 }
 
-function programName(token: string): string {
+export function programName(token: string): string {
   return path.basename(token.replace(/\\/g, '/')).toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/, '');
 }
 
-const isFlag = (token: string): boolean => token.startsWith('-');
+export const isFlag = (token: string): boolean => token.startsWith('-');
 
 function gitIsMutating(sub: string, args: string[]): boolean {
   if (GIT_ALWAYS_MUTATING.has(sub)) return true;

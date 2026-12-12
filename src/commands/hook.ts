@@ -7,6 +7,7 @@ import { listStories } from '../core/story-stage.js';
 import { readTrailspecConfig } from '../core/template-installer.js';
 import { pick, resolveContentLang } from '../core/content-lang.js';
 import { evaluateGuard, type GuardInput } from '../core/guard.js';
+import { evaluateWorkspaceGuard } from '../core/workspace-guard.js';
 
 /**
  * Deterministic context for the Claude Code `UserPromptSubmit` hook (zero LLM cost).
@@ -62,9 +63,13 @@ function saveState(planRepo: string, state: HookState): void {
 
 
 function findControlPlane(startDir: string): string | undefined {
+  return findPlane(startDir, 'control-plane');
+}
+
+function findPlane(startDir: string, role: 'control-plane' | 'execution-plane'): string | undefined {
   let current = path.resolve(startDir);
   for (let i = 0; i < 6; i++) {
-    if (readTrailspecConfig(current)?.role === 'control-plane') return current;
+    if (readTrailspecConfig(current)?.role === role) return current;
     const parent = path.dirname(current);
     if (parent === current) break;
     current = parent;
@@ -277,11 +282,19 @@ export function buildPreToolUseBlock(rawInput: string, cwd = process.cwd()): str
   try {
     if ((process.env.TRAILSPEC_GUARD ?? '').toLowerCase() === 'off') return undefined;
     const input = JSON.parse(rawInput) as GuardInput;
-    const planRepo = findControlPlane(input.cwd ?? cwd);
-    if (!planRepo) return undefined;
-    const config = readTrailspecConfig(planRepo);
-    if (config?.guard === false) return undefined;
-    const decision = evaluateGuard(input, { planRepo, codeRepo: config?.code_repo });
+    const start = input.cwd ?? cwd;
+    const planRepo = findControlPlane(start);
+    if (planRepo) {
+      const config = readTrailspecConfig(planRepo);
+      if (config?.guard === false) return undefined;
+      const decision = evaluateGuard(input, { planRepo, codeRepo: config?.code_repo });
+      return decision.allow ? undefined : decision.reason;
+    }
+    // Code repository: while a story runs (state.json exists) the agent stays inside the workspace.
+    const codeRepo = findPlane(start, 'execution-plane');
+    if (!codeRepo || !fs.existsSync(path.join(codeRepo, '.trailspec', 'state.json'))) return undefined;
+    if (readTrailspecConfig(codeRepo)?.guard === false) return undefined;
+    const decision = evaluateWorkspaceGuard(input, { workspace: codeRepo });
     return decision.allow ? undefined : decision.reason;
   } catch {
     return undefined;
