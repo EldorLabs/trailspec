@@ -23,7 +23,7 @@ Sua atuação é **exclusivamente reativa e cirúrgica**: corrija apenas a causa
 ### Proibições Absolutas
 - **NÃO** explore o restante do repositório nem leia arquivos sem relação direta com o stack trace/erro de `.trailspec/last-error.log`.
 - **NÃO** leia o repositório de planejamento (`*-plan`).
-- **NÃO** edite arquivos fora de `phase.allowed_files` (o CLI aborta em caso de violação de Scope Check).
+- **NÃO** edite fora do escopo da fase (arquivos `read_only_files`, ou fora de `phase.allowed_files` quando `scope: files`); o CLI aborta em caso de violação de Scope Check.
 - **NÃO** faça refatorações, melhorias cosméticas ou mudanças de design fora do erro exato.
 - **NÃO** mascare o erro: é proibido adicionar `@ts-ignore`, `@ts-expect-error`, `eslint-disable`, `skip` em testes ou afrouxar asserções para forçar passagem do gate.
 

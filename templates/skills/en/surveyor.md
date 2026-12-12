@@ -50,7 +50,7 @@ Only after consolidating Step A, inspect the Execution Plane source code (`*-cod
 
 1. **Verifiable Criteria:** each `AC-XX` of `business-spec.md` must be mapped to an objective technical assertion and linked to a real command in `phases[].acceptance_commands` (zero subjective criteria).
 2. **Absolute Non-Overlap Rule (`allowed_files`):**
-   - The `trailspec run` / `trailspec validate` CLI **aborts immediately** if the same path appears in the `allowed_files` of two distinct phases.
+   - The `trailspec run` / `trailspec validate` CLI **aborts immediately** if the same path appears in the `allowed_files` of two distinct phases, **when the handoff uses `scope: files`**. The default is `scope: workspace`: the agent may change any file of the code repository (except `read_only_files`), `allowed_files` is only the expected focus and there is no overlap check. Use `scope: files` only when you need strict isolation between parallel phases.
    - Therefore, every task that modifies the same file **MUST** be grouped in the same phase (`file_affinity_group`).
    - Include only the strictly necessary files in `allowed_files` (use `read_only_files` for files that are only consulted).
 3. **Model Tiering (`exec_effort`):**

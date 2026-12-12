@@ -11,8 +11,11 @@
 # - Campos marcados como [OBRIGATÓRIO] são exigidos pelo validador do CLI.
 # - Caminhos em `allowed_files` e `documentation.update_files` devem ser
 #   relativos à raiz de `target_repo`.
-# - Fases executadas em paralelo (mesmo `parallel_group` ou sem `depends_on`
-#   entre si) DEVEM ter `allowed_files` estritamente disjuntos.
+# - `scope` (raiz, [OPCIONAL]): `workspace` (padrão) deixa o agente alterar qualquer
+#   arquivo dentro de `target_repo` (exceto `read_only_files`) e trata `allowed_files`
+#   como foco esperado; `files` é estrito: só `allowed_files` pode mudar.
+# - Só com `scope: files`, fases em paralelo (mesmo `parallel_group` ou sem
+#   `depends_on` entre si) DEVEM ter `allowed_files` estritamente disjuntos.
 # ==============================================================================
 
 # [OBRIGATÓRIO] Versão semântica do schema do contrato handoff.yaml
@@ -66,7 +69,7 @@ phases:
     depends_on: []
     # [OPCIONAL] Grupo de paralelismo; fases no mesmo grupo precisam ter `allowed_files` disjuntos
     parallel_group: "wave-1"
-    # [OBRIGATÓRIO] Escopo estrito de escrita permitido ao agente nesta fase
+    # [OBRIGATÓRIO com scope: files / OPCIONAL em workspace] Arquivos da fase (limite estrito ou foco esperado)
     allowed_files:
       - "src/domain/user.ts"
       - "src/repositories/user-repo.ts"

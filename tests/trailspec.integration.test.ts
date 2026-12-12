@@ -214,6 +214,7 @@ describe('Trailspec MVP Integration Suite', () => {
 
     const invalidHandoff = {
       version: '1.0',
+      scope: 'files',
       story_id: '001-overlap',
       target_repo: '../demo-code',
       base_branch: 'main',
@@ -290,6 +291,7 @@ describe('Trailspec MVP Integration Suite', () => {
       path.join(storyDir, 'handoff.yaml'),
       yaml.dump({
         version: '1.0',
+        scope: 'files',
         story_id: '002-scope',
         target_repo: '../demo-code',
         base_branch: 'main',

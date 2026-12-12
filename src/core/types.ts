@@ -52,6 +52,7 @@ export interface PhaseSpec {
   file_affinity_group: string;
   depends_on?: string[];
   parallel_group?: string;
+  /** Strict mode: the only files that may change. Workspace mode: expected focus (may be empty). */
   allowed_files: string[];
   read_only_files?: string[];
   instructions: string;
@@ -69,8 +70,16 @@ export interface DocumentationSpec {
   sync_back_to_plan: boolean;
 }
 
+/**
+ * How a phase's changes are checked. `workspace` (default): the agent may change anything inside
+ * the target repository, except `read_only_files`; `allowed_files` is only the expected focus.
+ * `files`: strict, only `allowed_files` may change (File-Affinity for parallel phases).
+ */
+export type ScopeMode = 'workspace' | 'files';
+
 export interface HandoffContract {
   version: string;
+  scope?: ScopeMode;
   story_id: string;
   target_repo: string;
   base_branch: string;
@@ -85,6 +94,7 @@ export interface CurrentTaskProjection {
   version: string;
   story_id: string;
   feature_branch: string;
+  scope?: ScopeMode;
   context_slice: ContextSlice;
   phase: {
     id: string;

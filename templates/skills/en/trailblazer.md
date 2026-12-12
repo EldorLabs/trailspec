@@ -20,14 +20,14 @@ You are the **Builder** (`agent_role: "trailblazer"`) in the Execution Plane (`*
 
 ### Absolute Prohibitions
 - **DO NOT** read or browse the planning repository (`*-plan`), `business-spec.md`/`technical-spec.md` (or `spec-negocio.md`/`spec-tecnica.md`) or the discussion history.
-- **DO NOT** create, modify, format or remove **ANY** file that is not explicitly listed in `phase.allowed_files`. The CLI runs a Scope Check via `git status` / `git diff` after your output and will abort the run on any file outside the perimeter.
+- **DO NOT** create, modify, format or remove any file **outside the story's repository**. Inside it, with `scope: workspace` (default) you change whatever the phase needs, except `phase.read_only_files`; with `scope: files`, only what is in `phase.allowed_files`. The CLI checks via `git status` / `git diff` and aborts on a violation.
 - **DO NOT** perform out-of-scope refactors: do not rename symbols that were not requested, do not change healthy code unrelated to the `instructions`, do not make cosmetic cleanups nor install unplanned dependencies.
 - **DO NOT** edit files in `phase.read_only_files` (they are read-only).
 
 ### Perimeter Block Protocol
-- If you find that fulfilling `phase.instructions` requires changing a file missing from `phase.allowed_files`:
+- If you find that fulfilling `phase.instructions` requires changing a file outside the scope (read-only, or outside `allowed_files` when `scope: files`):
   1. **STOP** before touching the out-of-scope file.
-  2. Do not try to work around the restriction (e.g. by duplicating code or creating temporary files outside `allowed_files`).
+  2. Do not try to work around the restriction (e.g. by duplicating code or creating temporary files outside the scope).
   3. Report exactly which file was missing and the objective technical reason, so the `handoff.yaml` can be adjusted.
 
 ## 3. Execution Flow

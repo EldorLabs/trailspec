@@ -174,6 +174,23 @@ export function matchesAllowedPattern(filePath: string, allowedPattern: string):
   return false;
 }
 
+/**
+ * Scope check for a phase. `files` (strict): only `allowed_files` may change. `workspace`
+ * (default): anything inside the repository may change, except the phase's `read_only_files`.
+ */
+export function verifyPhaseScopeFor(
+  mode: 'workspace' | 'files' | undefined,
+  changedFiles: string[],
+  phase: { allowed_files: string[]; read_only_files?: string[] | undefined }
+): { passed: boolean; violations: string[] } {
+  if (mode === 'files') return verifyPhaseScope(changedFiles, phase.allowed_files);
+  const readOnly = phase.read_only_files ?? [];
+  const violations = changedFiles.filter(
+    (file) => !isIgnoredTrailspecPath(file) && readOnly.some((pattern) => matchesAllowedPattern(file, pattern))
+  );
+  return { passed: violations.length === 0, violations };
+}
+
 export function verifyPhaseScope(
   changedFiles: string[],
   allowedFiles: string[]

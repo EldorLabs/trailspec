@@ -21,7 +21,7 @@ interface Fixture {
   story: string;
 }
 
-function fixture(codeReview = false): Fixture {
+function fixture(codeReview = false, scope?: 'files' | 'workspace'): Fixture {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'trailspec-phase-'));
   const plan = path.join(root, 'demo-plan');
   const code = path.join(root, 'demo-code');
@@ -44,6 +44,7 @@ function fixture(codeReview = false): Fixture {
     path.join(story, 'handoff.yaml'),
     yaml.dump({
       version: '1.0',
+      ...(scope ? { scope } : {}),
       story_id: '010-demo',
       target_repo: '../demo-code',
       base_branch: 'main',
@@ -98,8 +99,8 @@ test('interactive flow: start, fail, fix, pass, next phase, finish writes result
   assert.match(fs.readFileSync(path.join(f.code, 'docs', 'arch-changelog.md'), 'utf8'), /010-demo/);
 });
 
-test('scope violation does not spend a retry and names the files', { skip: !hasGit }, async () => {
-  const f = fixture();
+test('strict scope (scope: files) blocks other files, does not spend a retry and names them', { skip: !hasGit }, async () => {
+  const f = fixture(false, 'files');
   startPhase({ storyPath: 'stories/010-demo', cwd: f.code });
   fs.writeFileSync(path.join(f.code, 'src', 'a.js'), 'export const a = 1;\n');
   fs.writeFileSync(path.join(f.code, 'src', 'outside.js'), 'x\n');
@@ -181,4 +182,28 @@ test('the execution plane gets /trailspec-run for every tool, doctor checks it a
   executeInit({ role: 'execution-plane', targetDir: other, planRepo: f.plan, targets: ['agent', 'claude', 'opencode'], adapter: 'claude' });
   assert.ok(fs.existsSync(path.join(other, '.agent', 'workflows', 'trailspec-run.md')));
   assert.ok(fs.existsSync(path.join(other, '.opencode', 'command', 'trailspec-run.md')));
+});
+
+test('workspace scope (default): the agent may touch any file in the repo, except read-only ones', { skip: !hasGit }, async () => {
+  const f = fixture();
+  const handoffPath = path.join(f.story, 'handoff.yaml');
+  const handoff = yaml.load(fs.readFileSync(handoffPath, 'utf8')) as { phases: Array<{ read_only_files?: string[] }> };
+  handoff.phases[1]!.read_only_files = ['check-a.mjs'];
+  fs.writeFileSync(handoffPath, yaml.dump(handoff));
+
+  const brief = startPhase({ storyPath: 'stories/010-demo', cwd: f.code });
+  assert.match(brief.text, /Escopo: todo o repositório/);
+  assert.match(brief.text, /Arquivos esperados/);
+
+  fs.writeFileSync(path.join(f.code, 'src', 'a.js'), 'export const a = 1;\n');
+  fs.mkdirSync(path.join(f.code, 'lib', 'novo'), { recursive: true });
+  fs.writeFileSync(path.join(f.code, 'lib', 'novo', 'extra.js'), 'x\n'); // outside allowed_files, inside the repo
+  assert.equal((await checkPhase({ cwd: f.code })).exitCode, 0, 'free inside the workspace');
+
+  startPhase({ cwd: f.code });
+  fs.writeFileSync(path.join(f.code, 'check-a.mjs'), '// mexeu\n');
+  const out = await checkPhase({ cwd: f.code });
+  assert.equal(out.exitCode, 1);
+  assert.match(out.text, /SOMENTE LEITURA/);
+  assert.match(out.text, /check-a\.mjs/);
 });

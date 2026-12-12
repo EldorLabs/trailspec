@@ -6,6 +6,7 @@ import type {
   ExecEffort,
   HandoffContract,
   PhaseSpec,
+  ScopeMode,
 } from './types.js';
 import { t } from './i18n.js';
 
@@ -96,6 +97,15 @@ export function validateHandoffObject(data: unknown): HandoffContract {
     issues.push(t('Campo obrigatório "feature_branch" ausente ou vazio.'));
   }
 
+  let scopeMode: ScopeMode = 'workspace';
+  if (data.scope !== undefined) {
+    if (data.scope !== 'workspace' && data.scope !== 'files') {
+      issues.push(t('Campo "scope" inválido: use "workspace" (padrão) ou "files".'));
+    } else {
+      scopeMode = data.scope;
+    }
+  }
+
   const rawSlice = data.context_slice;
   if (!isRecord(rawSlice)) {
     issues.push(t('Campo obrigatório "context_slice" deve ser um objeto.'));
@@ -183,9 +193,12 @@ export function validateHandoffObject(data: unknown): HandoffContract {
         }
       }
 
-      if (!isStringArray(rawPhase.allowed_files) || rawPhase.allowed_files.length === 0) {
+      const hasAllowedFiles = rawPhase.allowed_files !== undefined;
+      if (!isStringArray(rawPhase.allowed_files) && (scopeMode === 'files' || hasAllowedFiles)) {
         issues.push(t(`phases[{idx}].allowed_files deve ser uma lista não vazia.`, { idx: idx }));
-      } else {
+      } else if (scopeMode === 'files' && (rawPhase.allowed_files as string[]).length === 0) {
+        issues.push(t(`phases[{idx}].allowed_files deve ser uma lista não vazia.`, { idx: idx }));
+      } else if (isStringArray(rawPhase.allowed_files)) {
         for (const rawFile of rawPhase.allowed_files) {
           const normalized = normalizeRepoRelativePath(rawFile);
           if (!normalized || normalized.startsWith('..')) {
@@ -195,6 +208,7 @@ export function validateHandoffObject(data: unknown): HandoffContract {
             continue;
           }
           const existingOwner = fileOwnerPhase.get(normalized);
+          if (scopeMode === 'workspace') continue; // File-Affinity only matters when scope is strict
           if (existingOwner && existingOwner !== phaseId) {
             issues.push(
               t(`Violação de File-Affinity: arquivo "{normalized}" aparece em fases distintas ("{existingOwner}" e "{phaseId}").`, { normalized: normalized, existingOwner: existingOwner, phaseId: phaseId })
@@ -227,7 +241,7 @@ export function validateHandoffObject(data: unknown): HandoffContract {
           agent_role: (rawPhase.agent_role as string).trim(),
           exec_effort: execEffort,
           file_affinity_group: (rawPhase.file_affinity_group as string).trim(),
-          allowed_files: (rawPhase.allowed_files as string[]).map(normalizeRepoRelativePath),
+          allowed_files: ((rawPhase.allowed_files as string[] | undefined) ?? []).map(normalizeRepoRelativePath),
           instructions: rawPhase.instructions as string,
           acceptance_commands: rawPhase.acceptance_commands as string[],
         };
@@ -333,6 +347,7 @@ export function validateHandoffObject(data: unknown): HandoffContract {
   const docsObj = rawDocs as Record<string, unknown>;
   return {
     version: (data.version as string).trim(),
+    scope: scopeMode,
     story_id: (data.story_id as string).trim(),
     target_repo: (data.target_repo as string).trim(),
     base_branch: (data.base_branch as string).trim(),

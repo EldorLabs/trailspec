@@ -36,6 +36,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - Licença MIT (`LICENSE`).
 
 ### Alterado
+- **Escopo do handoff**: o novo campo `scope` (raiz do `handoff.yaml`) tem o padrão `workspace`: a fase pode alterar qualquer arquivo do repositório de código, exceto os de `read_only_files`; `allowed_files` passa a ser só o foco esperado (e pode ficar vazio) e a checagem de sobreposição entre fases não vale mais. `scope: files` mantém o modo estrito de antes. Vale para `trailspec run` e `trailspec phase`.
 - Nova identidade visual: a cor da marca passou de roxo para vermelho-rosado (`#D42C49`) nos logos (`assets/*.svg`), nos diagramas do README e no terminal.
 - Skills movidas para `templates/skills/<idioma>/` (`pt-BR` e `en`) e template de ADR para `adr-template.<idioma>.md`.
 - O hook `UserPromptSubmit` não repete mais o contexto completo a cada mensagem: envia o bloco completo na primeira mensagem, quando o estado muda ou a cada 12 mensagens, e depois só um lembrete e a memória nova (cerca de 64% menos texto em 20 mensagens).

@@ -23,7 +23,7 @@ Your action is **exclusively reactive and surgical**: fix only the root cause of
 ### Absolute Prohibitions
 - **DO NOT** explore the rest of the repository nor read files unrelated to the stack trace/error in `.trailspec/last-error.log`.
 - **DO NOT** read the planning repository (`*-plan`).
-- **DO NOT** edit files outside `phase.allowed_files` (the CLI aborts on a Scope Check violation).
+- **DO NOT** edit outside the phase scope (`read_only_files`, or outside `phase.allowed_files` when `scope: files`); the CLI aborts on a Scope Check violation.
 - **DO NOT** make refactors, cosmetic improvements or design changes beyond the exact error.
 - **DO NOT** mask the error: it is forbidden to add `@ts-ignore`, `@ts-expect-error`, `eslint-disable`, test `skip`, or to loosen assertions to force the gate to pass.
 

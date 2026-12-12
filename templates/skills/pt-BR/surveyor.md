@@ -48,7 +48,7 @@ Somente depois de consolidar a Etapa A, inspecione o código-fonte do Execution 
 
 1. **Critérios Verificáveis:** cada `AC-XX` de `spec-negocio.md` deve ser mapeado para uma asserção técnica objetiva e vinculado a um comando real em `phases[].acceptance_commands` (zero critérios subjetivos).
 2. **Regra Absoluta de Não-Sobreposição (`allowed_files`):**
-   - O CLI `trailspec run` / `trailspec validate` **aborta imediatamente** se um mesmo caminho aparecer em `allowed_files` de duas fases distintas.
+   - O CLI `trailspec run` / `trailspec validate` **aborta imediatamente** se um mesmo caminho aparecer em `allowed_files` de duas fases distintas, **quando o handoff usa `scope: files`**. O padrão é `scope: workspace`: o agente pode alterar qualquer arquivo do repositório de código (exceto `read_only_files`), `allowed_files` vira só o foco esperado e não há checagem de sobreposição. Use `scope: files` apenas quando precisar de isolamento estrito entre fases paralelas.
    - Portanto, toda tarefa que modifica o mesmo arquivo **DEVE** ser agrupada na mesma fase (`file_affinity_group`).
    - Inclua apenas os arquivos estritamente necessários em `allowed_files` (use `read_only_files` para arquivos apenas consultados).
 3. **Model Tiering (`exec_effort`):**

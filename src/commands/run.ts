@@ -19,7 +19,7 @@ import {
   diffWorkingTreeSnapshots,
   ensureFeatureBranch,
   isGitRepository,
-  verifyPhaseScope,
+  verifyPhaseScopeFor,
 } from '../core/git-ops.js';
 import {
   orderPhasesTopologically,
@@ -128,6 +128,7 @@ export function writeCurrentTaskProjection(
     version: handoff.version,
     story_id: handoff.story_id,
     feature_branch: handoff.feature_branch,
+    scope: handoff.scope ?? 'workspace',
     context_slice: handoff.context_slice,
     phase: {
       id: phase.id,
@@ -311,7 +312,9 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
 
     const builderPrompt = [
       `Execute a skill ${phase.agent_role} (${skillPath(targetRepo, phase.agent_role)}) usando .trailspec/current-task.yaml`,
-      `para a fase ${phase.id} (${phase.name}) respeitando estritamente allowed_files.`,
+      handoff.scope === 'files'
+        ? `para a fase ${phase.id} (${phase.name}) respeitando estritamente allowed_files.`
+        : `para a fase ${phase.id} (${phase.name}) dentro do repositório, sem alterar read_only_files.`,
     ].join(' ');
 
     const builderRes = await withAgentSpinner(`${phase.agent_role} (${phase.id})`, verbose, (onProgress) => executor.execute({
@@ -354,7 +357,7 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
 
     // Scope Check após fase
     const changedFiles = diffWorkingTreeSnapshots(targetRepo, beforeSnapshot);
-    const scope = verifyPhaseScope(changedFiles, phase.allowed_files);
+    const scope = verifyPhaseScopeFor(handoff.scope, changedFiles, phase);
     phaseLedger.files_changed = changedFiles;
     phaseLedger.scope_check = {
       passed: scope.passed,
@@ -447,7 +450,7 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
       }
 
       const postFixChanged = diffWorkingTreeSnapshots(targetRepo, beforeSnapshot);
-      const postFixScope = verifyPhaseScope(postFixChanged, phase.allowed_files);
+      const postFixScope = verifyPhaseScopeFor(handoff.scope, postFixChanged, phase);
       phaseLedger.files_changed = postFixChanged;
       phaseLedger.scope_check = {
         passed: postFixScope.passed,

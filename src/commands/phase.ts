@@ -11,7 +11,7 @@ import {
   diffWorkingTreeSnapshots,
   ensureFeatureBranch,
   isGitRepository,
-  verifyPhaseScope,
+  verifyPhaseScopeFor,
   type WorkingTreeSnapshot,
 } from '../core/git-ops.js';
 import { orderPhasesTopologically, parseAndValidateHandoff } from '../core/handoff-validator.js';
@@ -127,8 +127,13 @@ function brief(handoff: HandoffContract, phase: PhaseSpec, attempt: number, tota
     t(`FASE {n}/{total}: {id} — {name}`, { n: index + 1, total, id: phase.id, name: phase.name }),
     t(`História: {story} · branch {branch} · papel: {role}`, { story: handoff.story_id, branch: handoff.feature_branch, role: phase.agent_role }),
     '',
-    t('Arquivos que você PODE alterar (allowed_files):'),
-    list(phase.allowed_files),
+    ...(handoff.scope === 'files'
+      ? [t('Escopo ESTRITO. Arquivos que você PODE alterar (allowed_files):'), list(phase.allowed_files)]
+      : [
+          t('Escopo: todo o repositório desta história ({repo}). Nada fora dele pode ser alterado, e os arquivos somente leitura abaixo ficam intactos.', { repo: handoff.target_repo }),
+          t('Arquivos esperados (foco, não é limite):'),
+          list(phase.allowed_files),
+        ]),
     t('Somente leitura:'),
     list(phase.read_only_files ?? []),
     '',
@@ -140,7 +145,7 @@ function brief(handoff: HandoffContract, phase: PhaseSpec, attempt: number, tota
     '',
     attempt > 0
       ? t(`Tentativa {attempt}/{max}. Leia a falha anterior em .trailspec/last-error.log.`, { attempt: attempt + 1, max: handoff.quality_gates.max_retries + 1 })
-      : t('Implemente só esta fase, dentro de allowed_files. Quando terminar, rode `trailspec phase check`.'),
+      : t('Implemente só esta fase. Quando terminar, rode `trailspec phase check`.'),
   ].join('\n');
 }
 
@@ -229,7 +234,7 @@ export async function checkPhase(options: { cwd?: string } = {}): Promise<PhaseO
 
   const before = loadSnapshot(targetRepo, phase.id) ?? { files: new Map<string, string>() };
   const changed = diffWorkingTreeSnapshots(targetRepo, before);
-  const scope = verifyPhaseScope(changed, phase.allowed_files);
+  const scope = verifyPhaseScopeFor(handoff.scope, changed, phase);
   state.files_changed = changed;
   state.scope_check = { passed: scope.passed, changed_files: changed, violations: scope.violations };
   saveLedger(targetRepo, ledger);
@@ -237,7 +242,9 @@ export async function checkPhase(options: { cwd?: string } = {}): Promise<PhaseO
     return {
       exitCode: 1,
       text: [
-        t(`ESCOPO VIOLADO na fase {id}: arquivos alterados fora de allowed_files:`, { id: phase.id }),
+        handoff.scope === 'files'
+          ? t(`ESCOPO VIOLADO na fase {id}: arquivos alterados fora de allowed_files:`, { id: phase.id })
+          : t(`ESCOPO VIOLADO na fase {id}: arquivos SOMENTE LEITURA foram alterados:`, { id: phase.id }),
         ...scope.violations.map((v) => `  - ${v}`),
         t('Desfaça essas alterações (ou, se forem realmente necessárias, avise o usuário: o handoff precisa mudar). Depois rode `trailspec phase check` de novo.'),
       ].join('\n'),
@@ -311,7 +318,7 @@ async function runGates(
     text: [
       failureText,
       '',
-      t(`Tentativa {n}/{max}. Corrija dentro de allowed_files e rode \`trailspec phase check\` de novo. Se a causa estiver fora de allowed_files, pare e fale com o usuário.`, { n: state.retries_used, max }),
+      t(`Tentativa {n}/{max}. Corrija e rode \`trailspec phase check\` de novo. Se a causa estiver fora do escopo da fase, pare e fale com o usuário.`, { n: state.retries_used, max }),
     ].join('\n'),
   };
 }
