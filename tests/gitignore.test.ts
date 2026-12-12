@@ -81,3 +81,14 @@ test('execution plane keeps ignoring the whole .trailspec folder', () => {
   const gi = executeDoctor({ dir: code, silent: true }).checks.find((c) => c.id === 'gitignore')!;
   assert.equal(gi.level, 'ok');
 });
+
+test('doctor warns about loose .md files in .claude/skills that Claude Code ignores', () => {
+  const plan = tmp('plan-loose');
+  executeInit({ role: 'control-plane', targetDir: plan, targets: ['claude'], adapter: 'claude' });
+  assert.equal(executeDoctor({ dir: plan, silent: true }).checks.some((c) => c.id === 'loose-skills'), false);
+  fs.writeFileSync(path.join(plan, '.claude', 'skills', 'po.md'), '# Papel: PO\n');
+  const check = executeDoctor({ dir: plan, silent: true }).checks.find((c) => c.id === 'loose-skills')!;
+  assert.equal(check.level, 'warn');
+  assert.match(check.message, /po\.md/);
+  assert.equal(check.fixable, false);
+});

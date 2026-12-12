@@ -134,6 +134,20 @@ export function runChecks(dir: string): DoctorCheck[] {
   if (problems.length === 0) add('skills', 'ok', t('Skills instaladas e atualizadas ({count} por ferramenta).', { count: skillNames.length }));
   else add('skills', 'warn', t('Skills: {list}{more}.', { list: problems.slice(0, 4).join('; '), more: problems.length > 4 ? ` … (+${problems.length - 4})` : '' }), true);
 
+  // Loose .md files in .claude/skills: Claude Code only discovers <name>/SKILL.md, so these are silently ignored.
+  if (targets.includes('claude')) {
+    const claudeSkills = path.join(dir, TARGET_DIR_MAP.claude);
+    const trailspecNames = new Set(skillNames);
+    const loose = fs.existsSync(claudeSkills)
+      ? fs.readdirSync(claudeSkills, { withFileTypes: true })
+          .filter((e) => e.isFile() && e.name.endsWith('.md') && !trailspecNames.has(e.name))
+          .map((e) => e.name)
+      : [];
+    if (loose.length > 0) {
+      add('loose-skills', 'warn', t(`Arquivos soltos em {dir} que o Claude Code ignora: {list}. Para virarem skills, mova cada um para <nome>/SKILL.md com frontmatter (name, description).`, { dir: TARGET_DIR_MAP.claude, list: loose.join(', ') }));
+    }
+  }
+
   // Instruction files carry the current block
   if (role === 'control-plane') {
     const files = new Set(instructionFilesForTargets(targets));

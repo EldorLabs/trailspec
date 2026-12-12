@@ -354,6 +354,7 @@ export const en: Record<string, string> = {
   "ZIP inválido (EOCD ausente): {zipPath}": "Invalid ZIP (EOCD missing): {zipPath}",
   "ZIP inválido (diretório central corrompido).": "Invalid ZIP (corrupted central directory).",
   "ZIP corrompido (header local inválido): {info}": "Corrupted ZIP (invalid local header): {info}",
+  "Arquivos soltos em {dir} que o Claude Code ignora: {list}. Para virarem skills, mova cada um para <nome>/SKILL.md com frontmatter (name, description).": "Loose files in {dir} that Claude Code ignores: {list}. To make them skills, move each one to <name>/SKILL.md with frontmatter (name, description).",
   "O Trailspec adicionou arquivos a este repositório de código (ainda sem commit):": "Trailspec added files to this code repository (not committed yet):",
   "Branch atual: {branch}": "Current branch: {branch}",
   "(desconhecida)": "(unknown)",
