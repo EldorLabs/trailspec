@@ -50,6 +50,8 @@ export function runShellCommand(command: string, cwd: string): Promise<ShellComm
   });
 }
 
+const EMPTY_OUTPUT = '(sem saída de erro capturada)';
+
 export function extractLastRelevantLines(
   stdout: string,
   stderr: string,
@@ -57,7 +59,7 @@ export function extractLastRelevantLines(
 ): string {
   const combined = [stderr.trim(), stdout.trim()].filter((s) => s.length > 0).join('\n');
   if (!combined) {
-    return '(sem saída de erro capturada)';
+    return EMPTY_OUTPUT;
   }
   const lines = combined
     .split(/\r?\n/)
@@ -65,6 +67,20 @@ export function extractLastRelevantLines(
     .filter((line) => line.length > 0);
   const tail = lines.slice(-maxLines);
   return tail.join('\n');
+}
+
+/**
+ * What the agent gets to read after a failed gate command. A command that fails without printing
+ * anything (typically an "absence" check such as `git grep`, which fails when it FINDS the text)
+ * used to leave an empty log; now the log names the command and its exit code.
+ */
+export function describeGateFailure(res: ShellCommandResult): string {
+  const lines = extractLastRelevantLines(res.stdout, res.stderr, 40);
+  if (lines !== EMPTY_OUTPUT) return lines;
+  return t(
+    `O comando terminou com código {exitCode} sem imprimir nada: {command}\nSe for uma verificação de ausência (por exemplo, git grep), ela falha quando ENCONTRA o texto: rode o comando para ver o que casou.`,
+    { exitCode: res.exitCode, command: res.command }
+  );
 }
 
 export function computeErrorSignature(compactedError: string): string {
@@ -160,7 +176,7 @@ export async function runQualityGateCommands(
         acceptanceResults,
         secopsResult: null,
         failedCommand: cmd,
-        compactedError: extractLastRelevantLines(res.stdout, res.stderr, 40),
+        compactedError: describeGateFailure(res),
       };
     }
   }
@@ -178,7 +194,7 @@ export async function runQualityGateCommands(
         acceptanceResults,
         secopsResult,
         failedCommand: secopsCheckCommand,
-        compactedError: extractLastRelevantLines(res.stdout, res.stderr, 40),
+        compactedError: describeGateFailure(res),
       };
     }
     return {

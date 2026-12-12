@@ -354,6 +354,7 @@ export const en: Record<string, string> = {
   "ZIP inválido (EOCD ausente): {zipPath}": "Invalid ZIP (EOCD missing): {zipPath}",
   "ZIP inválido (diretório central corrompido).": "Invalid ZIP (corrupted central directory).",
   "ZIP corrompido (header local inválido): {info}": "Corrupted ZIP (invalid local header): {info}",
+  "O comando terminou com código {exitCode} sem imprimir nada: {command}\nSe for uma verificação de ausência (por exemplo, git grep), ela falha quando ENCONTRA o texto: rode o comando para ver o que casou.": "The command exited with code {exitCode} without printing anything: {command}\nIf it is an absence check (for example git grep), it fails when it FINDS the text: run the command to see what matched.",
   "Atualiza skills, hooks e instruções dos repositórios": "Update skills, hooks and instructions of the repositories",
   "Atualiza skills, hooks, blocos de instrução e .gitignore dos repositórios Trailspec (este, o par vinculado, ou todos os já usados).": "Update skills, hooks, instruction blocks and .gitignore of Trailspec repositories (this one, its linked pair, or every one already used).",
   "Repositórios a atualizar (padrão: o diretório atual)": "Repositories to update (default: the current directory)",
