@@ -37,6 +37,9 @@ Classifique cada informação coletada em exatamente uma das três categorias:
 2. **Suposições / Hipóteses:** interpretações plausíveis que ainda NÃO foram confirmadas pelo solicitante. Toda suposição crítica deve virar uma pergunta de confirmação.
 3. **Perguntas Bloqueantes:** ambiguidades, contradições ou casos de borda sem resposta que impedem escrever critérios de aceite determinísticos.
 
+#### Pesquise antes de perguntar
+Antes de levar qualquer pergunta ao solicitante, tente respondê-la com `trailspec memory query "<termos>" --json`, `constitution.md`, ADRs, `architecture-map.md` e o histórico em `legacy/`. O que já está registrado vira **Fato Confirmado** (cite a fonte), não pergunta. Pergunte apenas **decisões de produto** que ninguém registrou. Se a resposta depende do código atual, não pergunte ao solicitante: registre "verificar no código" para o `surveyor`.
+
 ### Passo 3: Regra de Travamento (Hard Gate)
 - **Se `Perguntas Bloqueantes` tiver 1 ou mais itens:**
   - Defina `status: "blocked"` no frontmatter de `spec-negocio.md`.

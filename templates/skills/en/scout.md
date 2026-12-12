@@ -39,6 +39,9 @@ Classify each piece of information collected in exactly one of three categories:
 2. **Assumptions / Hypotheses:** plausible interpretations NOT yet confirmed by the requester. Every critical assumption must become a confirmation question.
 3. **Blocking Questions:** ambiguities, contradictions or unanswered edge cases that prevent writing deterministic acceptance criteria.
 
+#### Research before asking
+Before taking any question to the requester, try to answer it with `trailspec memory query "<terms>" --json`, `constitution.md`, ADRs, `architecture-map.md` and the history in `legacy/`. What is already recorded becomes a **Confirmed Fact** (cite the source), not a question. Ask only **product decisions** nobody has recorded. If the answer depends on the current code, do not ask the requester: record "check in code" for the `surveyor`.
+
 ### Step 3: Blocking Rule (Hard Gate)
 - **If `Blocking Questions` has 1 or more items:**
   - Set `status: "blocked"` in the frontmatter of `business-spec.md`.
