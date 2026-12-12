@@ -6,6 +6,7 @@ import { markGlyph } from '../core/brand.js';
 import { t } from '../core/i18n.js';
 import { listRegisteredRepos, registerRepo, unregisterRepo } from '../core/registry.js';
 import {
+  COMMAND_DIR_MAP,
   TARGET_DIR_MAP,
   ensureControlPlaneBase,
   instructionFilesForTargets,
@@ -79,7 +80,10 @@ function snapshot(dir: string): Map<string, string> {
     }
   };
   const targets = config?.targets ?? [];
-  for (const target of targets) walk(TARGET_DIR_MAP[target]);
+  for (const target of targets) {
+    walk(TARGET_DIR_MAP[target]);
+    if (config?.role === 'execution-plane') walk(COMMAND_DIR_MAP[target]);
+  }
   for (const tool of config?.custom_tools ?? []) walk(tool.skills_dir);
   const instructionFiles = new Set(instructionFilesForTargets(targets));
   for (const tool of config?.custom_tools ?? []) instructionFiles.add(tool.instruction_file);

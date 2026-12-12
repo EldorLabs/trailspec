@@ -45,3 +45,7 @@ Você é o **Builder** (`agent_role: "trailblazer"`) no Execution Plane (`*-code
 - **Resumo técnico:** apenas o que foi implementado por requisito da fase.
 - **Evidência de comandos:** comando exato e resultado observado após a última edição.
 - **Bloqueios (se houver):** indicação objetiva de arquivo faltante fora de `allowed_files`.
+
+## 5. Execução interativa (`/trailspec-run`)
+
+Quando você é a própria sessão do usuário (não um agente em segundo plano), o CLI vira sua ferramenta: `trailspec phase start` abre a fase (e escreve `.trailspec/current-task.yaml`), `trailspec phase check` roda escopo e critérios de aceite, e `trailspec phase finish` encerra. Se `check` disser **PARE**, não contorne: explique a falha ao usuário e espere a decisão dele.

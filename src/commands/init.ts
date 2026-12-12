@@ -12,6 +12,7 @@ import {
   createFileIfMissing,
   ensureControlPlaneBase,
   ensureGitignoreEntry,
+  installCommandsForRole,
   installSkillsForRole,
   instructionFilesForTargets,
   installCustomTools,
@@ -369,7 +370,10 @@ function initPlane(options: InitOptions): InitResult {
   writeTrailspecConfig(targetDir, config);
   fileActions['.trailspec/config.yaml'] = 'written';
 
-  const installedSkills = installSkillsForRole(targetDir, 'execution-plane', targets, lang);
+  const installedSkills = [
+    ...installSkillsForRole(targetDir, 'execution-plane', targets, lang),
+    ...installCommandsForRole(targetDir, 'execution-plane', targets, lang),
+  ];
   if (options.customTools?.length) {
     Object.assign(
       fileActions,

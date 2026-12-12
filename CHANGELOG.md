@@ -5,6 +5,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 ## [Não lançado]
 
 ### Adicionado
+- `trailspec phase start|check|finish|status` e o comando de barra `/trailspec-run <história>`: execução interativa, em que a sessão aberta do seu agente (Claude Code, OpenCode, Antigravity) é o executor e o CLI só fornece as ferramentas determinísticas (ledger, escopo, critérios de aceite, secops, circuit breaker, documentação e `result.yaml`), sem chamar nenhum modelo. Você acompanha, interrompe e orienta no chat. Retoma da primeira fase não aprovada; fase travada só continua com `phase start --continue` depois da decisão do usuário. O `doctor` confere os comandos de barra e o `update` os mantém atualizados. `trailspec run` continua existindo para execução sem supervisão.
 - `trailspec update [pastas…] [--all] [--scan <pasta>] [--dry-run]`: atualiza skills, hooks (inclui a guarda), blocos de instrução e `.gitignore` do repositório atual e do par vinculado (plano ↔ código); `--all` percorre todos os repositórios já usados nesta máquina (registro em `~/.trailspec/repos.json`, alterável com `TRAILSPEC_HOME`), `--scan` procura repositórios dentro de uma pasta. Mostra os arquivos alterados e preserva o conteúdo do usuário e a configuração.
 - O hook `UserPromptSubmit` reforça o carregamento da skill `navigator` (até 3 vezes por sessão) quando o transcrito não mostra nenhuma skill de planejamento carregada.
 - `trailspec doctor` avisa sobre arquivos `.md` soltos em `.claude/skills/`, que o Claude Code ignora (só descobre `<nome>/SKILL.md`).
@@ -44,6 +45,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - Modelos resolvidos apenas por `.trailspec/config.yaml` ou `--model`; nenhum nome de modelo fixo no código.
 
 ### Corrigido
+- Falha de critério de aceite sem saída (por exemplo, `git grep` de ausência) deixava `last-error.log` vazio; agora o log traz o comando, o código de saída e a explicação.
 - Control Plane: `.trailspec/` deixou de ser ignorado por inteiro; só os temporários (`index.db*`, `hook-state.json`, `backup.zip`, logs) ficam fora do Git, e `config.yaml` e os registros da migração são versionados. `doctor` avisa sobre o ignore antigo e `doctor --fix` migra. O Execution Plane continua ignorando a pasta toda.
 - Skills `navigator` e `chronicler`: o planejador nunca integra nem abre PR (pede à sessão de código), só marca "concluída" com confirmação do usuário, só envia briefing a sessão confirmada, não inventa caminhos nem fatos, lê a mensagem externa inteira e usa `trailspec close` na execução manual. O `navigator` ficou mais curto (menos tokens).
 - Versão mínima do Node corrigida para 22.13: o índice de memória usa `node:sqlite`, que não existe no Node 20, então o CLI não iniciava lá. `engines`, README, selo e matriz do CI (agora Node 22 e 24) foram atualizados.

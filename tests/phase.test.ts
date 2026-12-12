@@ -6,7 +6,9 @@ import path from 'node:path';
 import test from 'node:test';
 import yaml from 'js-yaml';
 import { checkPhase, finishStory, phaseStatus, startPhase } from '../src/commands/phase.js';
+import { executeDoctor } from '../src/commands/doctor.js';
 import { executeInit } from '../src/commands/init.js';
+import { executeUpdate } from '../src/commands/update.js';
 
 const hasGit = spawnSync('git', ['--version']).status === 0;
 const git = (cwd: string, ...args: string[]): void => {
@@ -159,4 +161,24 @@ test('start refuses to mix two stories and asks for the story when there is no r
   const out = startPhase({ storyPath: 'stories/011-other', cwd: f.code });
   assert.equal(out.exitCode, 1);
   assert.match(out.text, /010-demo/);
+});
+
+test('the execution plane gets /trailspec-run for every tool, doctor checks it and update repairs it', { skip: !hasGit }, () => {
+  const f = fixture();
+  const claude = path.join(f.code, '.claude', 'commands', 'trailspec-run.md');
+  assert.ok(fs.existsSync(claude));
+  assert.match(fs.readFileSync(claude, 'utf8'), /trailspec phase start \$ARGUMENTS/);
+  assert.ok(!fs.existsSync(path.join(f.plan, '.claude', 'commands', 'trailspec-run.md')), 'planner does not execute');
+
+  fs.writeFileSync(claude, 'velho\n');
+  const doctor = executeDoctor({ dir: f.code, silent: true });
+  assert.equal(doctor.checks.find((c) => c.id === 'commands')!.level, 'warn');
+  const upd = executeUpdate({ dirs: [f.code], silent: true, cwd: f.code });
+  assert.ok(upd.repos[0]!.changes.includes('.claude/commands/trailspec-run.md'));
+  assert.equal(executeDoctor({ dir: f.code, silent: true }).checks.find((c) => c.id === 'commands')!.level, 'ok');
+
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'trailspec-phase-all-'));
+  executeInit({ role: 'execution-plane', targetDir: other, planRepo: f.plan, targets: ['agent', 'claude', 'opencode'], adapter: 'claude' });
+  assert.ok(fs.existsSync(path.join(other, '.agent', 'workflows', 'trailspec-run.md')));
+  assert.ok(fs.existsSync(path.join(other, '.opencode', 'command', 'trailspec-run.md')));
 });

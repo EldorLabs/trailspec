@@ -45,3 +45,7 @@ You are the **Builder** (`agent_role: "trailblazer"`) in the Execution Plane (`*
 - **Technical summary:** only what was implemented per phase requirement.
 - **Command evidence:** exact command and the result observed after the last edit.
 - **Blockers (if any):** objective indication of a missing file outside `allowed_files`.
+
+## 5. Interactive execution (`/trailspec-run`)
+
+When you are the user's own session (not a background agent), the CLI is your tool: `trailspec phase start` opens the phase (and writes `.trailspec/current-task.yaml`), `trailspec phase check` runs scope and acceptance criteria, and `trailspec phase finish` closes the story. If `check` says **STOP**, do not work around it: explain the failure to the user and wait for their decision.

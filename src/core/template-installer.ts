@@ -253,6 +253,43 @@ export function installSkillsForRole(
 }
 
 /** Folder with the skill files of a content language (`templates/skills/<en|pt-BR>`). */
+/** Where each tool looks for slash commands / workflows. */
+export const COMMAND_DIR_MAP: Record<SkillTarget, string> = {
+  agent: path.join('.agent', 'workflows'),
+  claude: path.join('.claude', 'commands'),
+  opencode: path.join('.opencode', 'command'),
+};
+
+export const EXECUTION_COMMANDS = ['trailspec-run.md'] as const;
+
+export function commandsSourceFor(lang: ContentLang): string {
+  return path.join(resolveTemplatesDir(), 'commands', lang);
+}
+
+/**
+ * Slash commands (`/trailspec-run`) for the Execution Plane: they turn the person's own agent
+ * session into the executor. Same file for every tool; only the folder differs.
+ */
+export function installCommandsForRole(
+  targetRepo: string,
+  role: PlaneRole,
+  targets: SkillTarget[],
+  lang: ContentLang = resolveContentLang(targetRepo)
+): string[] {
+  if (role !== 'execution-plane') return [];
+  const installed: string[] = [];
+  for (const target of targets) {
+    const destDir = path.join(targetRepo, COMMAND_DIR_MAP[target]);
+    fs.mkdirSync(destDir, { recursive: true });
+    for (const name of EXECUTION_COMMANDS) {
+      const dest = path.join(destDir, name);
+      fs.copyFileSync(path.join(commandsSourceFor(lang), name), dest);
+      installed.push(dest);
+    }
+  }
+  return installed;
+}
+
 export function skillsSourceFor(lang: ContentLang): string {
   return path.join(resolveTemplatesDir(), 'skills', lang);
 }

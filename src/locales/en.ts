@@ -354,6 +354,8 @@ export const en: Record<string, string> = {
   "ZIP inválido (EOCD ausente): {zipPath}": "Invalid ZIP (EOCD missing): {zipPath}",
   "ZIP inválido (diretório central corrompido).": "Invalid ZIP (corrupted central directory).",
   "ZIP corrompido (header local inválido): {info}": "Corrupted ZIP (invalid local header): {info}",
+  "Comandos de barra instalados e atualizados (/trailspec-run).": "Slash commands installed and up to date (/trailspec-run).",
+  "Comandos de barra: {list}.": "Slash commands: {list}.",
   "Execução interativa: a sessão do seu agente é o executor e estes comandos são as ferramentas determinísticas dela (start, check, finish, status).": "Interactive execution: your agent session is the executor and these commands are its deterministic tools (start, check, finish, status).",
   "Abre a próxima fase pendente e mostra o que fazer (retoma de onde parou)": "Open the next pending phase and show what to do (resumes where it stopped)",
   "Pasta da história (omita para retomar a execução em andamento)": "Story folder (omit to resume the run in progress)",

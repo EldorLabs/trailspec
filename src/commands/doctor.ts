@@ -9,7 +9,10 @@ import { gitignoreState,
   SKILLS_BY_ROLE,
   TRAILSPEC_MARKER_END,
   TRAILSPEC_MARKER_START,
+  COMMAND_DIR_MAP,
+  EXECUTION_COMMANDS,
   TARGET_DIR_MAP,
+  commandsSourceFor,
   ensureControlPlaneBase,
   instructionFilesForTargets,
   readTrailspecConfig,
@@ -134,6 +137,22 @@ export function runChecks(dir: string): DoctorCheck[] {
   if (problems.length === 0) add('skills', 'ok', t('Skills instaladas e atualizadas ({count} por ferramenta).', { count: skillNames.length }));
   else add('skills', 'warn', t('Skills: {list}{more}.', { list: problems.slice(0, 4).join('; '), more: problems.length > 4 ? ` … (+${problems.length - 4})` : '' }), true);
 
+  // Slash commands (/trailspec-run) of the Execution Plane
+  if (role === 'execution-plane') {
+    const stale: string[] = [];
+    for (const target of targets) {
+      for (const name of EXECUTION_COMMANDS) {
+        const rel = path.join(COMMAND_DIR_MAP[target], name);
+        const dest = path.join(dir, rel);
+        const source = path.join(commandsSourceFor(lang), name);
+        if (!fs.existsSync(dest)) stale.push(t('{file} ausente', { file: rel }));
+        else if (fs.readFileSync(dest, 'utf8') !== fs.readFileSync(source, 'utf8')) stale.push(t('{file} desatualizada', { file: rel }));
+      }
+    }
+    if (stale.length === 0) add('commands', 'ok', t('Comandos de barra instalados e atualizados (/trailspec-run).'));
+    else add('commands', 'warn', t('Comandos de barra: {list}.', { list: stale.join('; ') }), true);
+  }
+
   // Loose .md files in .claude/skills: Claude Code only discovers <name>/SKILL.md, so these are silently ignored.
   if (targets.includes('claude')) {
     const claudeSkills = path.join(dir, TARGET_DIR_MAP.claude);
@@ -239,7 +258,7 @@ function applyFixes(dir: string, checks: DoctorCheck[]): void {
       ensureControlPlaneBase(dir, { ...base, preserveExistingConfig: true, migrateLegacyGitignore: true });
     }
     if (needs('index')) rebuildIndex(dir);
-  } else if (needs('skills') || needs('gitignore')) {
+  } else if (needs('skills') || needs('gitignore') || needs('commands')) {
     executeInit({
       role: 'execution-plane',
       targetDir: dir,
