@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { buildPreToolUseBlock } from '../src/commands/hook.js';
+import { buildPreToolUseBlock, buildUserPromptContext } from '../src/commands/hook.js';
+import { executeInit } from '../src/commands/init.js';
 import { TRAILSPEC_GUARD_HOOK_COMMAND, ensureClaudeHooks } from '../src/core/claude-hooks.js';
 import { evaluateGuard, type GuardContext, type GuardInput } from '../src/core/guard.js';
 import { writeTrailspecConfig } from '../src/core/template-installer.js';
@@ -129,4 +130,27 @@ test('init registers the guard hook once, keeping the user hooks', () => {
   };
   const commands = settings.hooks.PreToolUse.flatMap((e) => e.hooks.map((h) => h.command));
   assert.deepEqual(commands, ['echo mine', TRAILSPEC_GUARD_HOOK_COMMAND]);
+});
+
+test('hook nudges the navigator skill until a planner skill shows up in the transcript', () => {
+  const plan = fs.mkdtempSync(path.join(os.tmpdir(), 'trailspec-nudge-'));
+  executeInit({ role: 'control-plane', targetDir: plan, targets: ['claude'], adapter: 'claude' });
+  const transcript = path.join(plan, 'session.jsonl');
+  const ask = (session: string): string =>
+    buildUserPromptContext(JSON.stringify({ prompt: 'o que falta fazer agora?', session_id: session, transcript_path: transcript }), plan);
+
+  fs.writeFileSync(transcript, '{"type":"user"}\n');
+  assert.match(ask('a'), /skill `navigator` ainda não foi carregada/);
+  assert.match(ask('a'), /skill `navigator` ainda não foi carregada/);
+  assert.match(ask('a'), /skill `navigator` ainda não foi carregada/);
+  assert.doesNotMatch(ask('a'), /ainda não foi carregada/, 'stops after three nudges');
+
+  fs.writeFileSync(transcript, '{"name":"Skill","input":{"skill":"scout"}}\n');
+  assert.doesNotMatch(ask('b'), /ainda não foi carregada/, 'a loaded planner skill silences it');
+
+  assert.doesNotMatch(
+    buildUserPromptContext(JSON.stringify({ prompt: 'o que falta fazer agora?', session_id: 'c' }), plan),
+    /ainda não foi carregada/,
+    'no transcript, no nudge'
+  );
 });

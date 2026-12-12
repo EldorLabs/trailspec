@@ -28,6 +28,8 @@ interface SessionEntry {
   turn: number;
   lastFullTurn: number;
   shown: string[];
+  /** How many times the "load the navigator skill" nudge was sent in this session. */
+  nudges?: number;
   updatedAt: string;
 }
 interface HookState {
@@ -83,6 +85,27 @@ export function extractSessionId(raw: string): string | undefined {
   try {
     const data = JSON.parse(raw) as { session_id?: unknown };
     return typeof data.session_id === 'string' && data.session_id ? data.session_id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const MAX_NUDGES = 3;
+const NUDGE = {
+  pt: '[Trailspec] A skill `navigator` ainda não foi carregada nesta sessão. Chame a ferramenta Skill com `navigator` ANTES de responder (ou `scout`/`surveyor`, se o pedido for refinar uma história).',
+  en: '[Trailspec] The `navigator` skill has not been loaded in this session yet. Call the Skill tool with `navigator` BEFORE answering (or `scout`/`surveyor` if the request is to refine a story).',
+} as const;
+
+/**
+ * True when the session transcript shows none of the planner skills loaded; false when one was;
+ * undefined when the hook was not given a readable transcript (then no nudge is sent).
+ */
+export function noPlannerSkillLoaded(rawInput: string): boolean | undefined {
+  try {
+    const data = JSON.parse(rawInput) as { transcript_path?: unknown };
+    if (typeof data.transcript_path !== 'string' || !data.transcript_path) return undefined;
+    const text = fs.readFileSync(data.transcript_path, 'utf8');
+    return !/"skill"\s*:\s*"(navigator|scout|surveyor)"|<command-name>\/?(navigator|scout|surveyor)</.test(text);
   } catch {
     return undefined;
   }
@@ -210,8 +233,14 @@ export function buildUserPromptContext(rawInput: string, cwd = process.cwd()): s
     out = clip(lines.join('\n'));
   }
 
+  // The model may skip the Skill tool even when told to; say it again, a few times at most.
+  const nudged = entry?.nudges ?? 0;
+  const nudge = nudged < MAX_NUDGES && noPlannerSkillLoaded(rawInput) === true;
+  if (nudge) out = `${pick(lang, NUDGE)}\n${out}`;
+
   if (sessionId && state) {
     state.sessions[sessionId] = {
+      nudges: nudged + (nudge ? 1 : 0),
       fingerprint,
       turn,
       lastFullTurn: full ? turn : (entry?.lastFullTurn ?? turn),
