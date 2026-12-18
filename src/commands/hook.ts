@@ -31,6 +31,8 @@ interface SessionEntry {
   shown: string[];
   /** How many times the "load the navigator skill" nudge was sent in this session. */
   nudges?: number;
+  /** Hash of the last prompt handled (agents whose hook fires once per model call, not per prompt). */
+  lastPrompt?: string;
   updatedAt: string;
 }
 interface HookState {
@@ -126,7 +128,11 @@ function clip(out: string): string {
  * message of a session, project state changed, or every FULL_EVERY_TURNS turns (a compaction
  * may have dropped it). In between, only a one-line reminder plus memory hits not shown yet.
  */
-export function buildUserPromptContext(rawInput: string, cwd = process.cwd()): string {
+export function buildUserPromptContext(
+  rawInput: string,
+  cwd = process.cwd(),
+  options: { skipRepeatedPrompt?: boolean } = {}
+): string {
   const prompt = extractPromptFromHookInput(rawInput).trim();
   if (!prompt || prompt.startsWith('/')) return '';
   const planRepo = findControlPlane(cwd);
@@ -166,6 +172,9 @@ export function buildUserPromptContext(rawInput: string, cwd = process.cwd()): s
   // Decide full vs light (no session id => stateless, always full).
   const state = sessionId ? loadState(planRepo) : undefined;
   const entry = sessionId ? state?.sessions[sessionId] : undefined;
+  const promptHash = createHash('sha1').update(prompt).digest('hex').slice(0, 12);
+  // Antigravity runs this hook before every model call of a turn: inject once per user prompt.
+  if (options.skipRepeatedPrompt && entry?.lastPrompt === promptHash) return '';
   const turn = (entry?.turn ?? 0) + 1;
   const full =
     !entry || entry.fingerprint !== fingerprint || turn - entry.lastFullTurn >= FULL_EVERY_TURNS;
@@ -246,6 +255,7 @@ export function buildUserPromptContext(rawInput: string, cwd = process.cwd()): s
   if (sessionId && state) {
     state.sessions[sessionId] = {
       nudges: nudged + (nudge ? 1 : 0),
+      lastPrompt: promptHash,
       fingerprint,
       turn,
       lastFullTurn: full ? turn : (entry?.lastFullTurn ?? turn),

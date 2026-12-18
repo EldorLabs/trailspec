@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import * as clack from '@clack/prompts';
 import { Command } from 'commander';
 import { buildPreToolUseBlock, buildUserPromptContext, resetHookSession } from './commands/hook.js';
+import { agyContextOutput, agyDenyOutput, inputCwd, normalizeHookInput } from './core/agent-hooks.js';
 import { listAdrs, setAdrStatus } from './commands/adr.js';
 import { executeCheckpoint, parseDecisionArg } from './commands/checkpoint.js';
 import { executeAnswer, listBlockingQuestions, readStorySpec } from './commands/answer.js';
@@ -239,29 +240,41 @@ export function buildProgram(): Command {
     .command('hook', { hidden: true })
     .description(t('Hooks determinísticos para agentes (uso interno). Eventos: user-prompt, session-start, pre-tool-use.'))
     .argument('<event>', 'Evento do hook (user-prompt | session-start | pre-tool-use)')
-    .action(async (event: string) => {
+    .option('--agent <nome>', 'Agente que chama o hook (claude | agy | opencode)', 'claude')
+    .action(async (event: string, opts: { agent: string }) => {
       if (event !== 'user-prompt' && event !== 'session-start' && event !== 'pre-tool-use') {
         throw new Error(`Evento de hook desconhecido: ${event}`);
       }
+      if (opts.agent !== 'claude' && opts.agent !== 'agy' && opts.agent !== 'opencode') {
+        throw new Error(`Agente de hook desconhecido: ${opts.agent}`);
+      }
+      const agent = opts.agent;
       let raw = '';
       if (!process.stdin.isTTY) {
         for await (const chunk of process.stdin) raw += String(chunk);
       }
+      raw = normalizeHookInput(agent, event, raw);
+      const cwd = inputCwd(raw) ?? process.cwd();
       if (event === 'pre-tool-use') {
-        // Exit code 2 blocks the tool call and shows stderr to the model.
-        const blocked = buildPreToolUseBlock(raw);
-        if (blocked) {
-          process.stderr.write(`${blocked}\n`);
-          process.exitCode = 2;
+        const blocked = buildPreToolUseBlock(raw, cwd);
+        if (!blocked) return;
+        if (agent === 'agy') {
+          // Antigravity decides from stdout JSON with exit 0; any other exit code fails open.
+          process.stdout.write(`${agyDenyOutput(blocked)}\n`);
+          return;
         }
+        // Claude Code and the OpenCode plugin: exit code 2 blocks and stderr goes to the model.
+        process.stderr.write(`${blocked}\n`);
+        process.exitCode = 2;
         return;
       }
       if (event === 'session-start') {
-        resetHookSession(raw);
+        resetHookSession(raw, cwd);
         return;
       }
-      const context = buildUserPromptContext(raw);
-      if (context) process.stdout.write(`${context}\n`);
+      const context = buildUserPromptContext(raw, cwd, { skipRepeatedPrompt: agent === 'agy' });
+      if (!context) return;
+      process.stdout.write(agent === 'agy' ? `${agyContextOutput(context)}\n` : `${context}\n`);
     });
 
   program

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import yaml from 'js-yaml';
 import { defaultAdapterModels } from './agent-adapter.js';
+import { ensureAgentHooks } from './agent-hooks.js';
 import { ensureClaudeHooks } from './claude-hooks.js';
 import type { AdapterName, CustomTool, PlaneRole, SkillTarget, TrailspecConfig } from './types.js';
 import { t } from './i18n.js';
@@ -567,5 +568,6 @@ export function ensureControlPlaneBase(
   if (targets.includes('claude')) {
     fileActions['.claude/settings.json'] = ensureClaudeHooks(resolvedDir);
   }
+  Object.assign(fileActions, ensureAgentHooks(resolvedDir, targets));
   return { fileActions, installedSkills };
 }

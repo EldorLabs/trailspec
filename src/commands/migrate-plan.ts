@@ -102,6 +102,7 @@ const IGNORED_DIRS = new Set([
   '.git',
   '.trailspec',
   '.agent',
+  '.agents',
   '.claude',
   '.opencode',
   'node_modules',

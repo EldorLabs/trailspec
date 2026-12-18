@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as clack from '@clack/prompts';
 import { isBinaryAvailable, findCustomTool } from '../core/agent-adapter.js';
+import { agyHooksOk, openCodePluginOk } from '../core/agent-hooks.js';
 import { TRAILSPEC_GUARD_HOOK_COMMAND, TRAILSPEC_HOOK_COMMAND, TRAILSPEC_SESSION_HOOK_COMMAND } from '../core/claude-hooks.js';
 import { getMemoryIndexPath, rebuildIndex } from '../core/memory-index.js';
 import { gitignoreState,
@@ -84,6 +85,17 @@ export function runChecks(dir: string): DoctorCheck[] {
   add('config', 'ok', t(`Config válido ({role}).`, { role: config.role }));
   const role = config.role;
   const targets = config.targets ?? [];
+  // Hooks of the agents other than Claude Code (Antigravity `agy`, OpenCode): the same guard, their own wiring.
+  const addAgentHookChecks = (guardOnly: boolean): void => {
+    if (targets.includes('agent')) {
+      if (agyHooksOk(dir, { guardOnly })) add('hook', 'ok', t('Hooks do Antigravity registrados (.agents/hooks.json).'));
+      else add('hook', 'warn', t('Hooks do Trailspec ausentes ou desatualizados em .agents/hooks.json (Antigravity).'), true);
+    }
+    if (targets.includes('opencode')) {
+      if (openCodePluginOk(dir)) add('hook', 'ok', t('Plugin de guarda do OpenCode registrado (.opencode/plugins).'));
+      else add('hook', 'warn', t('Plugin de guarda do OpenCode ausente ou desatualizado em .opencode/plugins/trailspec-guard.js.'), true);
+    }
+  };
   const customTools = config.custom_tools ?? [];
 
   // PATH + executor
@@ -152,6 +164,7 @@ export function runChecks(dir: string): DoctorCheck[] {
       if (guarded) add('hook', 'ok', t('Guarda do workspace registrada (o agente de código fica dentro do repositório durante a história).'));
       else add('hook', 'warn', t('Guarda do workspace (`PreToolUse`) ausente em .claude/settings.json.'), true);
     }
+    if (config.guard !== false) addAgentHookChecks(true);
     const stale: string[] = [];
     for (const target of targets) {
       for (const name of EXECUTION_COMMANDS) {
@@ -216,6 +229,7 @@ export function runChecks(dir: string): DoctorCheck[] {
       if (hooked) add('hook', 'ok', t('Hook do Claude Code registrado.'));
       else add('hook', 'warn', t('Hooks do Trailspec (`UserPromptSubmit`, `SessionStart` e `PreToolUse`) ausentes em .claude/settings.json.'), true);
     }
+    addAgentHookChecks(false);
 
     // Memory index
     const indexPath = getMemoryIndexPath(dir);
