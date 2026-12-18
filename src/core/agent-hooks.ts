@@ -59,45 +59,100 @@ export function agyHooksOk(repoDir: string, options: { guardOnly?: boolean } = {
   }
 }
 
-export const OPENCODE_PLUGIN_SOURCE = `${OPENCODE_PLUGIN_MARKER} - do not edit: \`trailspec update\` rewrites this file.
-// Asks \`trailspec hook pre-tool-use\` before each tool call; exit code 2 blocks the call. Fails open.
+/**
+ * One file for both OpenCode plugin generations (the docs support this "dual" default export): V1 reads `server()`,
+ * V2 reads `id` + `setup()`. The planning repository also gets the per-prompt context; the code repository only the guard.
+ * The system prompt is rebuilt on every model request, so the context is sent in full each time: a compaction or a new
+ * session cannot lose it (the equivalent of Claude Code's SessionStart reset).
+ */
+export function openCodePluginSource(guardOnly: boolean): string {
+  const context = guardOnly
+    ? ''
+    : `
+const contexts = new Map();
+const contextFor = (sessionID, prompt, cwd) => {
+  const r = run(["user-prompt"], { prompt, session_id: sessionID, cwd });
+  return r && r.status === 0 ? String(r.stdout || "").trim() : "";
+};
+const remember = (sessionID, text, cwd) => {
+  try {
+    if (sessionID && text) contexts.set(sessionID, contextFor(sessionID, text, cwd));
+  } catch {}
+};
+`;
+  const v2 = guardOnly
+    ? ''
+    : `
+    await ctx.session.hook("prompt", (event) => remember(event.sessionID, event.prompt && event.prompt.text, cwd));
+    await ctx.session.hook("context", (event) => {
+      const text = contexts.get(event.sessionID);
+      if (text) event.system.push({ type: "text", text });
+    });`;
+  const v1 = guardOnly
+    ? ''
+    : `
+      "chat.message": async (input, output) => {
+        const text = (output.parts || []).filter((p) => p.type === "text" && !p.synthetic).map((p) => p.text).join("\\n");
+        remember(input.sessionID, text, directory);
+      },
+      "experimental.chat.system.transform": async (input, output) => {
+        const text = input.sessionID ? contexts.get(input.sessionID) : undefined;
+        if (text) output.system.push(text);
+      },`;
+  return `${OPENCODE_PLUGIN_MARKER} - do not edit: \`trailspec update\` rewrites this file.
+// Asks \`trailspec hook\` before each tool call (exit code 2 blocks it)${guardOnly ? '' : ' and injects the planning context per prompt'}. Fails open.
 import { spawnSync } from "node:child_process";
 
-export const TrailspecGuard = async ({ directory }) => ({
-  "tool.execute.before": async (input, output) => {
-    let result;
-    try {
-      result = spawnSync("trailspec", ["hook", "pre-tool-use", "--agent", "opencode"], {
-        input: JSON.stringify({ tool: input.tool, args: output.args ?? {}, cwd: directory }),
-        encoding: "utf8",
-        timeout: 10000,
-        shell: process.platform === "win32",
-      });
-    } catch {
-      return;
-    }
-    if (result && result.status === 2 && result.stderr) throw new Error(result.stderr.trim());
+const run = (args, payload) => {
+  try {
+    return spawnSync("trailspec", ["hook", ...args, "--agent", "opencode"], {
+      input: JSON.stringify(payload),
+      encoding: "utf8",
+      timeout: 10000,
+      shell: process.platform === "win32",
+    });
+  } catch {
+    return undefined;
+  }
+};
+const verdict = (tool, args, cwd) => {
+  const r = run(["pre-tool-use"], { tool, args: args || {}, cwd });
+  if (r && r.status === 2 && r.stderr) throw new Error(String(r.stderr).trim());
+};
+${context}
+export default {
+  id: "trailspec-guard",
+  async setup(ctx) {
+    const cwd = (ctx.location && ctx.location.directory) || process.cwd();
+    await ctx.tool.hook("execute.before", (event) => verdict(event.tool, event.input, cwd));${v2}
   },
-});
+  async server({ directory }) {
+    return {
+      "tool.execute.before": async (input, output) => verdict(input.tool, output.args, directory),${v1}
+    };
+  },
+};
 `;
+}
 
-/** Writes the OpenCode guard plugin. A file with the same name that is not ours is left alone. */
-export function ensureOpenCodePlugin(repoDir: string): FileAction {
+/** Writes the OpenCode plugin. A file with the same name that is not ours is left alone. */
+export function ensureOpenCodePlugin(repoDir: string, options: { guardOnly?: boolean } = {}): FileAction {
   const file = path.join(repoDir, OPENCODE_PLUGIN_FILE);
+  const source = openCodePluginSource(options.guardOnly === true);
   const existed = fs.existsSync(file);
   if (existed) {
     const text = fs.readFileSync(file, 'utf8');
     if (!text.startsWith(OPENCODE_PLUGIN_MARKER)) return 'unchanged';
-    if (text === OPENCODE_PLUGIN_SOURCE) return 'unchanged';
+    if (text === source) return 'unchanged';
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, OPENCODE_PLUGIN_SOURCE, 'utf8');
+  fs.writeFileSync(file, source, 'utf8');
   return existed ? 'updated' : 'created';
 }
 
-export function openCodePluginOk(repoDir: string): boolean {
+export function openCodePluginOk(repoDir: string, options: { guardOnly?: boolean } = {}): boolean {
   try {
-    return fs.readFileSync(path.join(repoDir, OPENCODE_PLUGIN_FILE), 'utf8') === OPENCODE_PLUGIN_SOURCE;
+    return fs.readFileSync(path.join(repoDir, OPENCODE_PLUGIN_FILE), 'utf8') === openCodePluginSource(options.guardOnly === true);
   } catch {
     return false;
   }
@@ -111,7 +166,7 @@ export function ensureAgentHooks(
 ): Record<string, FileAction> {
   const actions: Record<string, FileAction> = {};
   if (targets.includes('agent')) actions[AGY_HOOKS_FILE.split(path.sep).join('/')] = ensureAgyHooks(repoDir, options);
-  if (targets.includes('opencode')) actions[OPENCODE_PLUGIN_FILE.split(path.sep).join('/')] = ensureOpenCodePlugin(repoDir);
+  if (targets.includes('opencode')) actions[OPENCODE_PLUGIN_FILE.split(path.sep).join('/')] = ensureOpenCodePlugin(repoDir, options);
   return actions;
 }
 
@@ -147,7 +202,8 @@ export function normalizeHookInput(agent: HookAgent, event: 'user-prompt' | 'ses
     const toolInput = name === 'run_command' ? { command: args.CommandLine } : AGY_TOOLS[name] ? { file_path: args.Path } : args;
     return JSON.stringify({ ...common, tool_name: toolName, tool_input: toolInput });
   }
-  // opencode: the plugin sends { tool, args, cwd }.
+  // opencode: the plugin sends { tool, args, cwd } for tools, and an already Claude-shaped payload for prompts.
+  if (event !== 'pre-tool-use') return raw;
   const name = (asString(data.tool) ?? '').toLowerCase();
   const args = asObject(data.args);
   const toolName = OPENCODE_TOOLS[name] ?? name;

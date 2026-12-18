@@ -131,7 +131,7 @@ function clip(out: string): string {
 export function buildUserPromptContext(
   rawInput: string,
   cwd = process.cwd(),
-  options: { skipRepeatedPrompt?: boolean } = {}
+  options: { skipRepeatedPrompt?: boolean; alwaysFull?: boolean } = {}
 ): string {
   const prompt = extractPromptFromHookInput(rawInput).trim();
   if (!prompt || prompt.startsWith('/')) return '';
@@ -177,7 +177,7 @@ export function buildUserPromptContext(
   if (options.skipRepeatedPrompt && entry?.lastPrompt === promptHash) return '';
   const turn = (entry?.turn ?? 0) + 1;
   const full =
-    !entry || entry.fingerprint !== fingerprint || turn - entry.lastFullTurn >= FULL_EVERY_TURNS;
+    options.alwaysFull === true || !entry || entry.fingerprint !== fingerprint || turn - entry.lastFullTurn >= FULL_EVERY_TURNS;
   const alreadyShown = new Set(full ? [] : entry?.shown ?? []);
 
   const hasIndex = fs.existsSync(path.join(planRepo, '.trailspec', 'index.db'));

@@ -272,7 +272,7 @@ export function buildProgram(): Command {
         resetHookSession(raw, cwd);
         return;
       }
-      const context = buildUserPromptContext(raw, cwd, { skipRepeatedPrompt: agent === 'agy' });
+      const context = buildUserPromptContext(raw, cwd, { skipRepeatedPrompt: agent === 'agy', alwaysFull: agent === 'opencode' });
       if (!context) return;
       process.stdout.write(agent === 'agy' ? `${agyContextOutput(context)}\n` : `${context}\n`);
     });

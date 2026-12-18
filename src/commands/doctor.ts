@@ -92,7 +92,7 @@ export function runChecks(dir: string): DoctorCheck[] {
       else add('hook', 'warn', t('Hooks do Trailspec ausentes ou desatualizados em .agents/hooks.json (Antigravity).'), true);
     }
     if (targets.includes('opencode')) {
-      if (openCodePluginOk(dir)) add('hook', 'ok', t('Plugin de guarda do OpenCode registrado (.opencode/plugins).'));
+      if (openCodePluginOk(dir, { guardOnly })) add('hook', 'ok', t('Plugin de guarda do OpenCode registrado (.opencode/plugins).'));
       else add('hook', 'warn', t('Plugin de guarda do OpenCode ausente ou desatualizado em .opencode/plugins/trailspec-guard.js.'), true);
     }
   };
