@@ -23,8 +23,8 @@ export interface GuardInput {
 export interface GuardContext {
   /** Absolute path of the planning repository. */
   planRepo: string;
-  /** `code_repo` from `.trailspec/config.yaml`, when configured. */
-  codeRepo?: string | undefined;
+  /** `code_repo` / `code_repos` from `.trailspec/config.yaml`: every code repository the planner must not change. */
+  codeRepo?: string | string[] | undefined;
   /** Extra paths the planner may change (`guard.allow`); relative ones resolve against the planning repository. */
   allow?: string[] | undefined;
   home?: string;
@@ -229,7 +229,8 @@ function checkFileTool(input: GuardInput, ctx: GuardContext, cwd: string): Guard
 }
 
 function checkShell(command: string, ctx: GuardContext, startCwd: string): GuardDecision {
-  const codeRepo = ctx.codeRepo ? path.resolve(ctx.planRepo, ctx.codeRepo) : undefined;
+  const codeRepos = (Array.isArray(ctx.codeRepo) ? ctx.codeRepo : ctx.codeRepo ? [ctx.codeRepo] : []).map((r) => path.resolve(ctx.planRepo, r));
+  const codeRepoOf = (target: string): string | undefined => codeRepos.find((repo) => isInside(target, repo));
   const isAllowed = (target: string): boolean => Boolean(ctx.allow && matchesAnyPattern(target, ctx.planRepo, ctx.allow));
   let cwd = startCwd;
 
@@ -286,29 +287,31 @@ function checkShell(command: string, ctx: GuardContext, startCwd: string): Guard
       }
     }
 
-    if (codeRepo && FS_MUTATORS.has(prog)) {
+    if (codeRepos.length > 0 && FS_MUTATORS.has(prog)) {
       const paths = tokens.slice(1).filter((tk) => !isFlag(tk));
       for (const p of paths) {
         const resolved = resolveShellPath(p, cwd);
-        if (resolved && isInside(resolved, codeRepo) && !isAllowed(resolved)) {
+        const hit = resolved ? codeRepoOf(resolved) : undefined;
+        if (resolved && hit && !isAllowed(resolved)) {
           return deny(
             t('Bloqueado pelo Trailspec: o planejador não altera o repositório de código ({repo}). Peça à sessão de código.', {
-              repo: codeRepo,
+              repo: hit,
             })
           );
         }
       }
     }
 
-    if (codeRepo) {
+    if (codeRepos.length > 0) {
       for (let i = 1; i < tokens.length; i++) {
         const tk = tokens[i]!;
         const dest = tk === '>' || tk === '>>' ? tokens[i + 1] : tk.startsWith('>') ? tk.replace(/^>+/, '') : undefined;
         const resolved = dest ? resolveShellPath(dest, cwd) : undefined;
-        if (resolved && isInside(resolved, codeRepo) && !isAllowed(resolved)) {
+        const hit = resolved ? codeRepoOf(resolved) : undefined;
+        if (resolved && hit && !isAllowed(resolved)) {
           return deny(
             t('Bloqueado pelo Trailspec: o planejador não altera o repositório de código ({repo}). Peça à sessão de código.', {
-              repo: codeRepo,
+              repo: hit,
             })
           );
         }

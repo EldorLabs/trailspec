@@ -547,6 +547,7 @@ export function ensureControlPlaneBase(
     content_language: lang,
     ...(existingConfig?.guard !== undefined ? { guard: existingConfig.guard } : {}),
     ...(effectiveCodeRepo ? { code_repo: effectiveCodeRepo } : {}),
+    ...(existingConfig?.code_repos?.length ? { code_repos: existingConfig.code_repos } : {}),
     ...(effectiveAdapter ? { default_adapter: effectiveAdapter } : {}),
     targets,
     ...(customTools.length > 0 ? { custom_tools: customTools } : {}),

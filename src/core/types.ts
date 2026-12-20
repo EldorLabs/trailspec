@@ -52,6 +52,8 @@ export interface PhaseSpec {
   file_affinity_group: string;
   depends_on?: string[];
   parallel_group?: string;
+  /** Multi-repo handoffs: name of the `targets` entry this phase runs in. */
+  repo?: string;
   /** Strict mode: the only files that may change. Workspace mode: expected focus (may be empty). */
   allowed_files: string[];
   read_only_files?: string[];
@@ -77,11 +79,24 @@ export interface DocumentationSpec {
  */
 export type ScopeMode = 'workspace' | 'files';
 
+/** One code repository of a multi-repo story (1:N). Branches default to the handoff's. */
+export interface TargetSpec {
+  name: string;
+  path: string;
+  base_branch?: string;
+  feature_branch?: string;
+}
+
 export interface HandoffContract {
   version: string;
   scope?: ScopeMode;
   story_id: string;
+  /** Single-repo handoffs. With `targets`, it is the path of the first target (kept for compatibility). */
   target_repo: string;
+  /** Multi-repo handoffs: the code repositories this story changes. */
+  targets?: TargetSpec[];
+  /** Set on a per-repo slice of a multi-repo handoff (see core/targets.ts). */
+  target_name?: string;
   base_branch: string;
   feature_branch: string;
   context_slice: ContextSlice;
@@ -143,6 +158,8 @@ export interface ExecutionLedger {
   story_id: string;
   story_path: string;
   target_repo: string;
+  /** Multi-repo stories: the `targets` entry this ledger belongs to. */
+  target_name?: string;
   base_branch: string;
   feature_branch: string;
   status: 'running' | 'completed' | 'failed' | 'escalated';
@@ -174,6 +191,8 @@ export interface TrailspecConfig {
   role: PlaneRole;
   plan_repo?: string;
   code_repo?: string;
+  /** Control Plane driving several code repositories (1:N); `code_repo` is also read. */
+  code_repos?: string[];
   default_adapter?: AdapterName;
   /** Language of generated docs (spec headings/file names, skills). Missing = pt-BR (legacy projects). */
   content_language?: 'pt-BR' | 'en';

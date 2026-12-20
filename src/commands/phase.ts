@@ -19,6 +19,7 @@ import { t } from '../core/i18n.js';
 import { createInitialLedger, getLedgerPath, loadLedger, saveLedger, verifyLedgerEvidences } from '../core/ledger.js';
 import { rebuildIndex } from '../core/memory-index.js';
 import { resolveStoryDir } from '../core/story-stage.js';
+import { isMultiRepo, pendingCrossRepoDeps, pickTarget, repoResultFile, resolveTargetsAbsolute, sliceHandoff } from '../core/targets.js';
 import { readTrailspecConfig } from '../core/template-installer.js';
 import type { ExecutionLedger, HandoffContract, PhaseSpec } from '../core/types.js';
 import {
@@ -51,7 +52,10 @@ export interface PhaseOutcome {
 interface Located {
   storyDir: string;
   planRepo: string;
+  /** Single-repo view: for a multi-repo story, only the phases and branches of `targetName`. */
   handoff: HandoffContract;
+  /** The handoff as written (all targets and phases). */
+  full: HandoffContract;
   targetRepo: string;
 }
 
@@ -89,11 +93,13 @@ function findStateRepo(startDir: string): string | undefined {
 
 function locateFromLedger(ledger: ExecutionLedger): Located {
   const storyDir = ledger.story_path;
-  const handoff = parseAndValidateHandoff(path.join(storyDir, 'handoff.yaml'));
-  return { storyDir, planRepo: findControlPlaneRoot(storyDir), handoff, targetRepo: ledger.target_repo };
+  const full = parseAndValidateHandoff(path.join(storyDir, 'handoff.yaml'));
+  const target = isMultiRepo(full) ? full.targets!.find((tg) => tg.name === ledger.target_name) : undefined;
+  const handoff = target ? sliceHandoff(full, target) : full;
+  return { storyDir, planRepo: findControlPlaneRoot(storyDir), handoff, full, targetRepo: ledger.target_repo };
 }
 
-function locateFromStory(storyPath: string, cwd: string): Located {
+function locateFromStory(storyPath: string, cwd: string, repoName?: string): Located {
   const config = readTrailspecConfig(cwd);
   const planCandidates = [config?.role === 'control-plane' ? cwd : config?.plan_repo, cwd].filter((p): p is string => Boolean(p));
   let storyDir: string | undefined;
@@ -108,13 +114,49 @@ function locateFromStory(storyPath: string, cwd: string): Located {
   if (!storyDir) {
     throw new Error(t(`História não encontrada: {storyPath}. Rode a partir do repositório de código (com plan_repo no config) ou informe o caminho completo.`, { storyPath }));
   }
-  const handoff = parseAndValidateHandoff(path.join(storyDir, 'handoff.yaml'));
+  const full = parseAndValidateHandoff(path.join(storyDir, 'handoff.yaml'));
   const planRepo = findControlPlaneRoot(storyDir);
-  const targetRepo = resolveTargetRepoPath(storyDir, planRepo, handoff.target_repo);
+  let handoff = full;
+  let targetRepo: string;
+  if (isMultiRepo(full)) {
+    const target = pickTarget(full, { repoName, cwd, resolvePath: (raw) => resolveTargetRepoPath(storyDir!, planRepo, raw) });
+    handoff = sliceHandoff(full, target);
+    targetRepo = target.absPath;
+    if (handoff.phases.length === 0) {
+      throw new Error(t(`Nenhuma fase do handoff roda no repositório "{repo}".`, { repo: target.name }));
+    }
+  } else {
+    targetRepo = resolveTargetRepoPath(storyDir, planRepo, full.target_repo);
+  }
   if (!fs.existsSync(targetRepo) || !isGitRepository(targetRepo)) {
     throw new Error(t(`target_repo inválido ou não é repositório Git: {targetRepo}`, { targetRepo }));
   }
-  return { storyDir, planRepo, handoff, targetRepo };
+  return { storyDir, planRepo, handoff, full, targetRepo };
+}
+
+/** True when `phaseId` of another repository of this story is already approved in that repo's ledger. */
+function passedInRepo(located: Located, repoName: string, phaseId: string): boolean {
+  const target = resolveTargetsAbsolute(located.full, (raw) => resolveTargetRepoPath(located.storyDir, located.planRepo, raw)).find((tg) => tg.name === repoName);
+  if (!target) return false;
+  const other = loadLedger(target.absPath);
+  return other?.story_id === located.full.story_id && other.phases.find((p) => p.id === phaseId)?.status === 'passed';
+}
+
+/** Once every repository of a multi-repo story has its result, `result.yaml` summarizes them all. */
+function writeAggregateResult(storyDir: string, full: HandoffContract, completedAt: string | null): string | null {
+  const names = (full.targets ?? []).map((tg) => tg.name);
+  if (!names.every((name) => fs.existsSync(path.join(storyDir, repoResultFile(name))))) return null;
+  const aggregate = {
+    version: full.version,
+    story_id: full.story_id,
+    status: 'completed',
+    completed_at: completedAt ?? new Date().toISOString(),
+    summary: full.context_slice.summary.trim(),
+    repos: names.map((name) => ({ name, result: repoResultFile(name) })),
+  };
+  const file = path.join(storyDir, 'result.yaml');
+  fs.writeFileSync(file, yaml.dump(aggregate, { noRefs: true }), 'utf8');
+  return file;
 }
 
 function orderedPhases(handoff: HandoffContract): PhaseSpec[] {
@@ -154,6 +196,8 @@ export interface PhaseStartOptions {
   cwd?: string;
   /** The person looked at a halted phase (e.g. fixed the handoff) and wants to try again. */
   continueHalted?: boolean;
+  /** Multi-repo stories: which repository to work on (default: the one `cwd` is inside). */
+  repo?: string;
 }
 
 export function startPhase(options: PhaseStartOptions = {}): PhaseOutcome {
@@ -164,7 +208,7 @@ export function startPhase(options: PhaseStartOptions = {}): PhaseOutcome {
   const stateRepo = findStateRepo(cwd);
   const existing = stateRepo ? loadLedger(stateRepo) : null;
   if (options.storyPath) {
-    located = locateFromStory(options.storyPath, cwd);
+    located = locateFromStory(options.storyPath, cwd, options.repo);
   } else if (existing) {
     located = locateFromLedger(existing);
   } else {
@@ -181,6 +225,25 @@ export function startPhase(options: PhaseStartOptions = {}): PhaseOutcome {
   }
 
   const phases = orderedPhases(handoff);
+
+  // Multi-repo: the next phase may wait for a phase that runs in another repository. Checked before
+  // anything is created here (branch, ledger), so waiting leaves no trace.
+  if (isMultiRepo(located.full)) {
+    const done = new Set(ledger && ledger.story_id === handoff.story_id ? ledger.phases.filter((p) => p.status === 'passed').map((p) => p.id) : []);
+    const next = phases.find((p) => !done.has(p.id));
+    const fullNext = next ? located.full.phases.find((p) => p.id === next.id) : undefined;
+    const waiting = fullNext ? pendingCrossRepoDeps(located.full, fullNext, storyDir, (repo, id) => passedInRepo(located, repo, id)) : [];
+    if (next && waiting.length > 0) {
+      return {
+        exitCode: 1,
+        text: t(`A fase {id} espera por: {list}. Conclua isso primeiro (na sessão do outro repositório) e rode \`trailspec phase start\` de novo.`, {
+          id: next.id,
+          list: waiting.map((w) => `${w.phaseId} (${w.repo})`).join(', '),
+        }),
+      };
+    }
+  }
+
   const fresh = createInitialLedger(handoff, phases, storyDir, targetRepo);
   if (!ledger || ledger.story_id !== handoff.story_id) {
     ensureFeatureBranch(targetRepo, handoff.base_branch, handoff.feature_branch);
@@ -333,7 +396,7 @@ export function finishStory(options: PhaseFinishOptions = {}): PhaseOutcome {
   const repo = findStateRepo(options.cwd ?? process.cwd());
   const ledger = repo ? loadLedger(repo) : null;
   if (!repo || !ledger) return { exitCode: 1, text: t('Nenhuma execução em andamento. Rode `trailspec phase start <história>` primeiro.') };
-  const { handoff, targetRepo, storyDir, planRepo } = locateFromLedger(ledger);
+  const { handoff, full, targetRepo, storyDir, planRepo } = locateFromLedger(ledger);
 
   const open = ledger.phases.filter((p) => p.status !== 'passed');
   if (open.length > 0) {
@@ -360,9 +423,10 @@ export function finishStory(options: PhaseFinishOptions = {}): PhaseOutcome {
   let resultYamlPath: string | null = null;
   if (handoff.documentation.sync_back_to_plan) {
     ledger.architecture_map_updated = ensureArchitectureMapUpdated(planRepo, handoff, ledger);
-    resultYamlPath = path.join(storyDir, 'result.yaml');
+    resultYamlPath = path.join(storyDir, handoff.target_name ? repoResultFile(handoff.target_name) : 'result.yaml');
     fs.writeFileSync(resultYamlPath, yaml.dump(buildResultContract(handoff, ledger), { noRefs: true }), 'utf8');
     ledger.result_yaml_written = true;
+    if (handoff.target_name) resultYamlPath = writeAggregateResult(storyDir, full, ledger.completed_at) ?? resultYamlPath;
   }
   ledger.status = 'completed';
   saveLedger(targetRepo, ledger);
@@ -396,7 +460,8 @@ export function phaseStatus(options: { cwd?: string } = {}): PhaseOutcome {
   return {
     exitCode: 0,
     text: [
-      t(`História {story} · {status} · branch {branch}`, { story: ledger.story_id, status: ledger.status, branch: ledger.feature_branch }),
+      t(`História {story} · {status} · branch {branch}`, { story: ledger.story_id, status: ledger.status, branch: ledger.feature_branch }) +
+        (ledger.target_name ? ` · repo ${ledger.target_name}` : ''),
       ...ledger.phases.map((p) => `  ${icon[p.status] ?? '·'} ${p.id} — ${p.name} [${p.status}${p.retries_used ? `, ${p.retries_used} tentativa(s)` : ''}]`),
       ledger.halt_reason ? t(`Parada: {reason}`, { reason: ledger.halt_reason }) : '',
     ].filter(Boolean).join('\n'),

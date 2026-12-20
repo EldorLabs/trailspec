@@ -6,6 +6,7 @@ import { countProposedAdrs } from './adr.js';
 import { listStories } from '../core/story-stage.js';
 import { readTrailspecConfig } from '../core/template-installer.js';
 import { pick, resolveContentLang } from '../core/content-lang.js';
+import { codeRepoList } from '../core/code-repos.js';
 import { evaluateGuard, guardPolicy, type GuardInput } from '../core/guard.js';
 import { evaluateWorkspaceGuard } from '../core/workspace-guard.js';
 
@@ -298,7 +299,7 @@ export function buildPreToolUseBlock(rawInput: string, cwd = process.cwd()): str
       const config = readTrailspecConfig(planRepo);
       const policy = guardPolicy(config);
       if (!policy.enabled) return undefined;
-      const decision = evaluateGuard(input, { planRepo, codeRepo: config?.code_repo, allow: policy.allow });
+      const decision = evaluateGuard(input, { planRepo, codeRepo: codeRepoList(config), allow: policy.allow });
       return decision.allow ? undefined : decision.reason;
     }
     // Code repository: while a story runs (state.json exists) the agent stays inside the workspace.

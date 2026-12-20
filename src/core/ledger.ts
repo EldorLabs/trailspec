@@ -24,6 +24,7 @@ export function createInitialLedger(
     story_id: handoff.story_id,
     story_path: storyPath,
     target_repo: resolvedTargetRepo,
+    ...(handoff.target_name ? { target_name: handoff.target_name } : {}),
     base_branch: handoff.base_branch,
     feature_branch: handoff.feature_branch,
     status: 'running',

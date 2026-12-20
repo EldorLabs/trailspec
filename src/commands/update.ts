@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as clack from '@clack/prompts';
 import { AGY_HOOKS_FILE, OPENCODE_PLUGIN_FILE } from '../core/agent-hooks.js';
+import { codeRepoPaths } from '../core/code-repos.js';
 import { markGlyph } from '../core/brand.js';
 import { t } from '../core/i18n.js';
 import { listRegisteredRepos, registerRepo, unregisterRepo } from '../core/registry.js';
@@ -165,8 +166,10 @@ export function collectRepos(options: UpdateOptions): string[] {
   for (const root of roots) {
     out.add(path.resolve(root));
     const config = readTrailspecConfig(root);
-    const linked = config?.role === 'control-plane' ? config.code_repo : config?.plan_repo;
-    if (linked && fs.existsSync(linked) && readTrailspecConfig(linked)) out.add(path.resolve(linked));
+    const linkedRepos = config?.role === 'control-plane' ? codeRepoPaths(root, config) : config?.plan_repo ? [config.plan_repo] : [];
+    for (const linked of linkedRepos) {
+      if (fs.existsSync(linked) && readTrailspecConfig(linked)) out.add(path.resolve(linked));
+    }
   }
   return [...out];
 }

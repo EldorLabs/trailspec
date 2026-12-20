@@ -41,6 +41,7 @@ import type {
   PhaseSpec,
   ResultContract,
 } from '../core/types.js';
+import { isMultiRepo } from '../core/targets.js';
 import { t } from '../core/i18n.js';
 
 export interface RunOptions {
@@ -189,11 +190,13 @@ export function ensureArchitectureMapUpdated(
   const existing = fs.existsSync(archMapPath)
     ? fs.readFileSync(archMapPath, 'utf8')
     : '# Architecture Map (L1)\n\n';
-  if (!existing.includes(handoff.story_id)) {
+  // Multi-repo stories add one entry per repository.
+  const heading = `### Entrega ${handoff.story_id}${handoff.target_name ? ` (${handoff.target_name})` : ''}`;
+  if (!existing.includes(handoff.target_name ? heading : handoff.story_id)) {
     const files = Array.from(new Set(ledger.phases.flatMap((p) => p.files_changed)));
     const entry = [
       '',
-      `### Entrega ${handoff.story_id}`,
+      heading,
       `- **Branch:** \`${handoff.feature_branch}\``,
       `- **Componentes/Arquivos:** ${files.map((f) => `\`${f}\``).join(', ') || 'nenhum'}`,
       '',
@@ -274,6 +277,9 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
   // 1. Validação & File-Affinity
   const { storyDir, handoffFile } = resolveHandoffPath(options.storyPath);
   const handoff = parseAndValidateHandoff(handoffFile);
+  if (isMultiRepo(handoff)) {
+    throw new Error(t('Esta história altera mais de um repositório (targets). A execução sem supervisão ainda não cobre isso: use `trailspec phase start <história>` a partir de cada repositório de código.'));
+  }
   const planRepo = findControlPlaneRoot(storyDir);
   const targetRepo = resolveTargetRepoPath(storyDir, planRepo, handoff.target_repo);
 

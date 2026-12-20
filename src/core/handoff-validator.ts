@@ -7,6 +7,7 @@ import type {
   HandoffContract,
   PhaseSpec,
   ScopeMode,
+  TargetSpec,
 } from './types.js';
 import { t } from './i18n.js';
 
@@ -87,7 +88,31 @@ export function validateHandoffObject(data: unknown): HandoffContract {
   if (!isNonEmptyString(data.story_id)) {
     issues.push(t('Campo obrigatório "story_id" ausente ou vazio.'));
   }
-  if (!isNonEmptyString(data.target_repo)) {
+  const targets: TargetSpec[] = [];
+  if (data.targets !== undefined) {
+    if (!Array.isArray(data.targets) || data.targets.length === 0) {
+      issues.push(t('Campo "targets" deve ser uma lista não vazia de repositórios (name e path).'));
+    } else {
+      const names = new Set<string>();
+      for (const [idx, raw] of data.targets.entries()) {
+        if (!isRecord(raw) || !isNonEmptyString(raw.name) || !isNonEmptyString(raw.path)) {
+          issues.push(t(`targets[{idx}] deve conter "name" e "path".`, { idx }));
+          continue;
+        }
+        const name = raw.name.trim();
+        if (names.has(name)) {
+          issues.push(t(`Nome de repositório duplicado em targets: "{name}".`, { name }));
+          continue;
+        }
+        names.add(name);
+        const target: TargetSpec = { name, path: raw.path.trim() };
+        if (isNonEmptyString(raw.base_branch)) target.base_branch = raw.base_branch.trim();
+        if (isNonEmptyString(raw.feature_branch)) target.feature_branch = raw.feature_branch.trim();
+        targets.push(target);
+      }
+    }
+  }
+  if (!isNonEmptyString(data.target_repo) && targets.length === 0 && data.targets === undefined) {
     issues.push(t('Campo obrigatório "target_repo" ausente ou vazio.'));
   }
   if (!isNonEmptyString(data.base_branch)) {
@@ -168,6 +193,21 @@ export function validateHandoffObject(data: unknown): HandoffContract {
       if (!isNonEmptyString(rawPhase.name)) {
         issues.push(t(`phases[{idx}].name é obrigatório.`, { idx: idx }));
       }
+      let phaseRepo: string | undefined;
+      if (targets.length > 0) {
+        if (isNonEmptyString(rawPhase.repo)) {
+          phaseRepo = rawPhase.repo.trim();
+          if (!targets.some((target) => target.name === phaseRepo)) {
+            issues.push(t(`phases[{idx}].repo "{repo}" não existe em targets.`, { idx, repo: phaseRepo }));
+          }
+        } else if (targets.length === 1) {
+          phaseRepo = targets[0]!.name;
+        } else {
+          issues.push(t(`phases[{idx}].repo é obrigatório quando há mais de um repositório em targets.`, { idx }));
+        }
+      } else if (rawPhase.repo !== undefined) {
+        issues.push(t(`phases[{idx}].repo só vale quando o handoff declara "targets".`, { idx }));
+      }
       if (!isNonEmptyString(rawPhase.agent_role)) {
         issues.push(t(`phases[{idx}].agent_role é obrigatório.`, { idx: idx }));
       }
@@ -207,14 +247,16 @@ export function validateHandoffObject(data: unknown): HandoffContract {
             );
             continue;
           }
-          const existingOwner = fileOwnerPhase.get(normalized);
+          // The same relative path in two different repositories is two different files.
+          const ownerKey = `${phaseRepo ?? ''}::${normalized}`;
+          const existingOwner = fileOwnerPhase.get(ownerKey);
           if (scopeMode === 'workspace') continue; // File-Affinity only matters when scope is strict
           if (existingOwner && existingOwner !== phaseId) {
             issues.push(
               t(`Violação de File-Affinity: arquivo "{normalized}" aparece em fases distintas ("{existingOwner}" e "{phaseId}").`, { normalized: normalized, existingOwner: existingOwner, phaseId: phaseId })
             );
           } else {
-            fileOwnerPhase.set(normalized, phaseId);
+            fileOwnerPhase.set(ownerKey, phaseId);
           }
         }
       }
@@ -248,6 +290,7 @@ export function validateHandoffObject(data: unknown): HandoffContract {
         if (rawPhase.depends_on !== undefined) {
           phase.depends_on = rawPhase.depends_on as string[];
         }
+        if (phaseRepo !== undefined) phase.repo = phaseRepo;
         if (isNonEmptyString(rawPhase.parallel_group)) {
           phase.parallel_group = rawPhase.parallel_group.trim();
         }
@@ -349,7 +392,8 @@ export function validateHandoffObject(data: unknown): HandoffContract {
     version: (data.version as string).trim(),
     scope: scopeMode,
     story_id: (data.story_id as string).trim(),
-    target_repo: (data.target_repo as string).trim(),
+    target_repo: isNonEmptyString(data.target_repo) ? data.target_repo.trim() : (targets[0]?.path ?? ''),
+    ...(targets.length > 0 ? { targets } : {}),
     base_branch: (data.base_branch as string).trim(),
     feature_branch: (data.feature_branch as string).trim(),
     context_slice: contextSlice,

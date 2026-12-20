@@ -12,6 +12,7 @@ import { executeCheckpoint, parseDecisionArg } from './commands/checkpoint.js';
 import { executeAnswer, listBlockingQuestions, readStorySpec } from './commands/answer.js';
 import { executeClose, type CloseStatus } from './commands/close.js';
 import { executeGuard, type GuardAction } from './commands/guard.js';
+import { executeRepos, type ReposAction } from './commands/repos.js';
 import { executeUpdate } from './commands/update.js';
 import { checkPhase, finishStory, phaseStatus, startPhase, type PhaseOutcome } from './commands/phase.js';
 import { runMigrateCleanupFlow } from './commands/migrate-cleanup-flow.js';
@@ -424,8 +425,15 @@ export function buildProgram(): Command {
     .description(t('Abre a próxima fase pendente e mostra o que fazer (retoma de onde parou)'))
     .argument('[story-path]', t('Pasta da história (omita para retomar a execução em andamento)'))
     .option('--continue', t('Tenta de novo uma fase parada pelo circuit breaker, depois que o usuário decidiu como seguir'))
-    .action((storyPath: string | undefined, opts: { continue?: boolean }) =>
-      emit(startPhase({ ...(storyPath ? { storyPath } : {}), ...(opts.continue ? { continueHalted: true } : {}) }))
+    .option('--repo <nome>', t('História com vários repositórios: qual deles (padrão: o repositório em que você está)'))
+    .action((storyPath: string | undefined, opts: { continue?: boolean; repo?: string }) =>
+      emit(
+        startPhase({
+          ...(storyPath ? { storyPath } : {}),
+          ...(opts.continue ? { continueHalted: true } : {}),
+          ...(opts.repo ? { repo: opts.repo } : {}),
+        })
+      )
     );
   phaseCommand
     .command('check')
@@ -479,6 +487,39 @@ export function buildProgram(): Command {
     .command('list')
     .description(t('Mostra a política efetiva da guarda'))
     .action(() => runGuard('list'));
+
+  const reposCommand = program
+    .command('repos')
+    .description(t('Vários repositórios de código para um plano (1:N): adiciona, remove e lista os que este planejamento comanda.'));
+  const runRepos = (action: ReposAction, paths: string[] = []): void => {
+    try {
+      const result = executeRepos({ action, paths });
+      if (action === 'list') {
+        if (result.repos.length === 0) console.log(t('Nenhum repositório de código vinculado.'));
+        for (const repo of result.repos) console.log(`  ${repo}`);
+        return;
+      }
+      if (result.changed.length === 0) console.log(t('Nada mudou.'));
+      for (const repo of result.changed) console.log(`${action === 'add' ? '+' : '-'} ${repo}${result.initialized.includes(repo) ? ` (${t('Execution Plane configurado')})` : ''}`);
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exitCode = 1;
+    }
+  };
+  reposCommand
+    .command('add')
+    .description(t('Vincula repositórios de código e configura o Execution Plane dos que ainda não têm'))
+    .argument('<paths...>', t('Pastas dos repositórios de código'))
+    .action((paths: string[]) => runRepos('add', paths));
+  reposCommand
+    .command('remove')
+    .description(t('Desvincula repositórios de código (os arquivos deles não são alterados)'))
+    .argument('<paths...>', t('Pastas dos repositórios de código'))
+    .action((paths: string[]) => runRepos('remove', paths));
+  reposCommand
+    .command('list')
+    .description(t('Lista os repositórios de código vinculados'))
+    .action(() => runRepos('list'));
 
   program
     .command('update')

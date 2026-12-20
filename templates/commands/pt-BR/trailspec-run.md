@@ -23,3 +23,4 @@ Você é o **executor** da história `$ARGUMENTS`. Trabalhe aqui, no chat, para 
 - Não faça commit, push nem PR, a menos que o usuário peça.
 - Não leia nem edite o repositório de planejamento. Se faltar informação, pergunte ao usuário.
 - `trailspec phase status` mostra o andamento a qualquer momento.
+- História com vários repositórios: cada repositório de código roda a sua parte na sua própria sessão (`trailspec phase start $ARGUMENTS` já escolhe o repositório em que você está; `--repo <nome>` força). Se a fase espera por outra de outro repositório, o comando avisa: pare e diga ao usuário.

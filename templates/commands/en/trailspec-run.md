@@ -23,3 +23,4 @@ You are the **executor** of story `$ARGUMENTS`. Work here, in the chat, so the u
 - Do not commit, push or open a PR unless the user asks.
 - Do not read or edit the planning repository. If information is missing, ask the user.
 - `trailspec phase status` shows progress at any time.
+- Story with several repositories: each code repository runs its own part in its own session (`trailspec phase start $ARGUMENTS` already picks the repository you are in; `--repo <name>` forces one). If a phase waits for one in another repository, the command says so: stop and tell the user.
