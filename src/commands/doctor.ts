@@ -3,7 +3,7 @@ import path from 'node:path';
 import * as clack from '@clack/prompts';
 import { isBinaryAvailable, findCustomTool } from '../core/agent-adapter.js';
 import { driversFor, unknownTargets, type AgentDriver } from '../core/agent-drivers.js';
-import { codeRepoEntries } from '../core/code-repos.js';
+import { codeRepoEntries, resolveLink } from '../core/code-repos.js';
 import { detectWorkspaceAgents } from '../core/roles.js';
 import { guardPolicy } from '../core/guard.js';
 import { getMemoryIndexPath, rebuildIndex } from '../core/memory-index.js';
@@ -229,8 +229,9 @@ export function runChecks(dir: string): DoctorCheck[] {
       else add('code-repo', 'ok', t('Curinga {entry}: {count} pasta(s) dentro de {root}.', { entry: entry.entry, count: entry.matches.length, root: entry.root }));
     }
   } else if (config.plan_repo) {
-    if (fs.existsSync(config.plan_repo)) add('plan-repo', 'ok', t(`Control Plane acessível ({plan_repo}).`, { plan_repo: config.plan_repo }));
-    else add('plan-repo', 'fail', t(`Control Plane não encontrado: {plan_repo}`, { plan_repo: config.plan_repo }));
+    const planAbs = resolveLink(dir, config.plan_repo);
+    if (fs.existsSync(planAbs)) add('plan-repo', 'ok', t(`Control Plane acessível ({plan_repo}).`, { plan_repo: planAbs }));
+    else add('plan-repo', 'fail', t(`Control Plane não encontrado: {plan_repo}`, { plan_repo: planAbs }));
   } else {
     add('plan-repo', 'warn', t('Execution Plane sem plan_repo configurado.'));
   }
@@ -273,7 +274,7 @@ function applyFixes(dir: string, checks: DoctorCheck[]): void {
     executeInit({
       role: 'execution-plane',
       targetDir: dir,
-      ...(config.plan_repo ? { planRepo: config.plan_repo } : {}),
+      ...(config.plan_repo ? { planRepo: resolveLink(dir, config.plan_repo) } : {}),
       ...base,
     });
   }

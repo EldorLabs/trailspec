@@ -104,7 +104,7 @@ test('repos add "programas/*": the root becomes the Execution Plane, projects ge
   assert.equal(readTrailspecConfig(f.programs)?.role, 'execution-plane', 'the root owns .trailspec');
   assert.equal(readTrailspecConfig(path.join(f.programs, 'api')), null, 'projects inside do not');
   assert.equal(added.wildcards[0]!.matches.length, 2);
-  assert.equal(readTrailspecConfig(f.plan)!.code_repo, path.resolve(pattern));
+  assert.equal(path.resolve(f.plan, readTrailspecConfig(f.plan)!.code_repo!), path.resolve(pattern));
 
   // A project created later is picked up by the same pattern.
   fs.mkdirSync(path.join(f.programs, 'jobs'));

@@ -93,3 +93,26 @@ test('--dry-run launches nothing; a missing CLI fails with a clear message; the 
   fs.writeFileSync(path.join(w.plan, '.trailspec', 'agents', 'ghost.yaml'), yaml.dump({ id: fake.id, skills: { dir: '.ghost/skills' }, launch: { command: 'definitely-not-installed-cli' } }));
   await assert.rejects(() => executeLaunch({ kind: 'bootstrap', cwd: w.plan, agent: 'ghost' }), /não foi encontrada no PATH/);
 });
+
+test('links between the planes are stored relative, so the same config works on any clone', () => {
+  const w = workspace(['claude'], 'claude');
+  const codeConfig = yaml.load(fs.readFileSync(path.join(w.code, '.trailspec', 'config.yaml'), 'utf8')) as { plan_repo?: string };
+  const planConfig = yaml.load(fs.readFileSync(path.join(w.plan, '.trailspec', 'config.yaml'), 'utf8')) as { code_repo?: string };
+  assert.equal(codeConfig.plan_repo, '../plan');
+  assert.equal(planConfig.code_repo, '../code');
+  // The whole workspace moves: nothing inside the configs points to the old location.
+  const moved = path.join(path.dirname(w.root), `${path.basename(w.root)}-moved`);
+  fs.renameSync(w.root, moved);
+  const code = path.join(moved, 'code');
+  const plan = path.join(moved, 'plan');
+  // From the code repository, a short story id finds the story in the plan.
+  const run = planLaunch({ kind: 'run', storyPath: '001-x', agent: 'claude', cwd: code });
+  assert.equal(path.resolve(run.cwd), path.resolve(code));
+  assert.deepEqual(run.args, [`/trailspec-run ${path.join(plan, 'stories', '001-x')}`]);
+  assert.equal(path.resolve(planLaunch({ kind: 'bootstrap', cwd: code }).cwd), path.resolve(plan));
+  assert.ok(executeDoctor({ dir: code, silent: true }).checks.some((c) => c.id === 'plan-repo' && c.level === 'ok'));
+  // Absolute links written by older versions still work.
+  const file = path.join(code, '.trailspec', 'config.yaml');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('plan_repo: ../plan', `plan_repo: ${JSON.stringify(plan)}`));
+  assert.equal(path.resolve(planLaunch({ kind: 'refine', storyPath: 'stories/001-x', cwd: code }).cwd), path.resolve(plan));
+});

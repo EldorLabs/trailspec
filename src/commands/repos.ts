@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { codeRepoEntries, codeRepoList, isWildcardEntry, wildcardRoot } from '../core/code-repos.js';
+import { codeRepoEntries, codeRepoList, isWildcardEntry, linkTo, wildcardRoot } from '../core/code-repos.js';
 import { t } from '../core/i18n.js';
 import { registerRepo } from '../core/registry.js';
 import { readTrailspecConfig, writeTrailspecConfig } from '../core/template-installer.js';
@@ -83,8 +83,10 @@ export function executeRepos(options: ReposOptions): ReposResult {
     delete next.code_repo;
     delete next.code_repos;
     // The first repository stays in `code_repo` so older Trailspec versions still see a link.
-    if (repos[0]) next.code_repo = repos[0];
-    if (repos.length > 1) next.code_repos = repos;
+    // Links are stored relative to the plan (`../api`, `../services/*`), so they survive other clones.
+    const stored = repos.map((r) => linkTo(planRepo, r));
+    if (stored[0]) next.code_repo = stored[0];
+    if (stored.length > 1) next.code_repos = stored;
     writeTrailspecConfig(planRepo, next);
   }
   const wildcards = codeRepoEntries(planRepo, { code_repos: repos })

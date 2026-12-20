@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as clack from '@clack/prompts';
 import { driversFor, listDrivers } from '../core/agent-drivers.js';
-import { codeRepoPaths } from '../core/code-repos.js';
+import { codeRepoPaths, resolveLink } from '../core/code-repos.js';
 import { markGlyph } from '../core/brand.js';
 import { t } from '../core/i18n.js';
 import { listRegisteredRepos, registerRepo, unregisterRepo } from '../core/registry.js';
@@ -127,7 +127,7 @@ function updateOne(dir: string, dryRun: boolean): RepoUpdate {
         /* the index is rebuilt on the next query */
       }
     } else {
-      executeInit({ role: 'execution-plane', targetDir: dir, ...(config.plan_repo ? { planRepo: config.plan_repo } : {}), ...base });
+      executeInit({ role: 'execution-plane', targetDir: dir, ...(config.plan_repo ? { planRepo: resolveLink(dir, config.plan_repo) } : {}), ...base });
       // init rewrites the config from its defaults; an update must keep the user's settings.
       fs.writeFileSync(path.join(dir, '.trailspec', 'config.yaml'), rawConfig, 'utf8');
     }
@@ -166,7 +166,7 @@ export function collectRepos(options: UpdateOptions): string[] {
   for (const root of roots) {
     out.add(path.resolve(root));
     const config = readTrailspecConfig(root);
-    const linkedRepos = config?.role === 'control-plane' ? codeRepoPaths(root, config) : config?.plan_repo ? [config.plan_repo] : [];
+    const linkedRepos = config?.role === 'control-plane' ? codeRepoPaths(root, config) : config?.plan_repo ? [resolveLink(root, config.plan_repo)] : [];
     for (const linked of linkedRepos) {
       if (fs.existsSync(linked) && readTrailspecConfig(linked)) out.add(path.resolve(linked));
     }

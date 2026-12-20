@@ -1,3 +1,4 @@
+import { linkTo } from './code-repos.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -529,7 +530,7 @@ export function ensureControlPlaneBase(
     ? readTrailspecConfig(resolvedDir)
     : null;
   const effectiveCodeRepo = options.codeRepo
-    ? path.resolve(options.codeRepo)
+    ? linkTo(resolvedDir, options.codeRepo)
     : existingConfig?.code_repo;
   const effectiveAdapter = options.adapter ?? existingConfig?.default_adapter;
 

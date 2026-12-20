@@ -35,7 +35,7 @@ import { VERSION } from '../core/version.js';
 import { executionPlaneNotice } from '../core/setup-notice.js';
 import { registerRepo } from '../core/registry.js';
 import { ROUTABLE_ROLES, detectWorkspaceAgents, type DetectedAgent } from '../core/roles.js';
-import { isWildcardEntry, wildcardRoot } from '../core/code-repos.js';
+import { isWildcardEntry, linkTo, wildcardRoot } from '../core/code-repos.js';
 import { executeGuard } from './guard.js';
 import { executeRepos } from './repos.js';
 import { executeRoles } from './roles.js';
@@ -378,7 +378,7 @@ function initPlane(options: InitOptions): InitResult {
     ...(priorConfig?.roles ? { roles: priorConfig.roles } : {}),
     targets,
     ...(options.customTools?.length ? { custom_tools: options.customTools } : {}),
-    ...(options.planRepo ? { plan_repo: path.resolve(options.planRepo) } : {}),
+    ...(options.planRepo ? { plan_repo: linkTo(targetDir, options.planRepo) } : {}),
     ...(options.adapter ? { default_adapter: options.adapter } : {}),
     ...(defaultAdapterModels(options.adapter)
       ? {

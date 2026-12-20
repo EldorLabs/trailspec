@@ -1,3 +1,4 @@
+import { resolveLink } from '../core/code-repos.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import yaml from 'js-yaml';
@@ -115,7 +116,7 @@ export function nearestConfig(start: string): { dir: string; config: NonNullable
 export function locateFromStory(storyPath: string, cwd: string, repoName?: string): Located {
   const near = nearestConfig(cwd);
   const config = near?.config;
-  const planCandidates = [config?.role === 'control-plane' ? near!.dir : config?.plan_repo, cwd].filter((p): p is string => Boolean(p));
+  const planCandidates = [config?.role === 'control-plane' ? near!.dir : config?.plan_repo ? resolveLink(near!.dir, config.plan_repo) : undefined, cwd].filter((p): p is string => Boolean(p));
   let storyDir: string | undefined;
   for (const plan of planCandidates) {
     try {

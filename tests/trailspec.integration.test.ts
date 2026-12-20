@@ -176,8 +176,8 @@ describe('Trailspec MVP Integration Suite', () => {
     assert.ok(fs.existsSync(path.join(emptyPlan, '.agent', 'skills', 'scout', 'SKILL.md')));
     assert.ok(fs.existsSync(path.join(emptyCode, 'docs', 'arch-changelog.md')));
     assert.ok(fs.existsSync(path.join(emptyCode, '.claude', 'skills', 'trailblazer', 'SKILL.md')));
-    assert.equal(readTrailspecConfig(emptyCode)?.plan_repo, path.resolve(emptyPlan));
-    assert.equal(readTrailspecConfig(emptyPlan)?.code_repo, path.resolve(emptyCode));
+    assert.equal(path.resolve(emptyCode, readTrailspecConfig(emptyCode)?.plan_repo ?? ''), path.resolve(emptyPlan));
+    assert.equal(path.resolve(emptyPlan, readTrailspecConfig(emptyPlan)?.code_repo ?? ''), path.resolve(emptyCode));
     assert.equal(readTrailspecConfig(emptyCode)?.default_adapter, 'claude');
 
     // 2. Setup dual via flags do CLI em projeto existente (brownfield não-destrutivo)
@@ -215,7 +215,7 @@ describe('Trailspec MVP Integration Suite', () => {
     const preservedGitignore = fs.readFileSync(path.join(brownCode, '.gitignore'), 'utf8');
     assert.ok(preservedGitignore.includes('coverage/'));
     assert.ok(preservedGitignore.includes('.trailspec/'));
-    assert.equal(readTrailspecConfig(brownCode)?.plan_repo, path.resolve(brownPlan));
+    assert.equal(path.resolve(brownCode, readTrailspecConfig(brownCode)?.plan_repo ?? ''), path.resolve(brownPlan));
 
     // 3. Fluxo interativo brownfield com sugestão ../<pasta>-plan + bootstrap opcional
     const tuiRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'trailspec-tui-'));

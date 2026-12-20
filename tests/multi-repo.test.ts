@@ -142,12 +142,13 @@ function fixture(): Fixture {
 test('repos command: add/list/remove keep config, init the code repos and feed update', { skip: !hasGit }, () => {
   const f = fixture();
   const config = readTrailspecConfig(f.plan)!;
-  assert.deepEqual(codeRepoList(config).map((p) => path.resolve(p)), [path.resolve(f.api), path.resolve(f.web)]);
-  assert.equal(config.code_repo, path.resolve(f.api), 'first stays in code_repo for older versions');
+  assert.deepEqual(codeRepoList(config).map((p) => path.resolve(f.plan, p)), [path.resolve(f.api), path.resolve(f.web)]);
+  assert.ok(codeRepoList(config).every((p) => !path.isAbsolute(p)), 'links are stored relative to the plan');
+  assert.equal(path.resolve(f.plan, config.code_repo!), path.resolve(f.api), 'first stays in code_repo for older versions');
   for (const dir of [f.api, f.web]) {
     const code = readTrailspecConfig(dir)!;
     assert.equal(code.role, 'execution-plane');
-    assert.equal(path.resolve(code.plan_repo!), path.resolve(f.plan));
+    assert.equal(path.resolve(dir, code.plan_repo!), path.resolve(f.plan));
   }
 
   const again = executeRepos({ action: 'add', paths: [f.api], cwd: f.plan });

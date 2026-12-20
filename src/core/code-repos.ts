@@ -13,6 +13,28 @@ import type { TrailspecConfig } from './types.js';
 
 type CodeRepoConfig = Pick<TrailspecConfig, 'code_repo' | 'code_repos'>;
 
+/**
+ * Links between the two planes live in the versioned `.trailspec/config.yaml`, so they are written
+ * relative to the repository that holds the config (`../meu-produto-plan`): the same link works on
+ * every clone and machine. Absolute values written by older versions still resolve.
+ */
+export function linkTo(fromDir: string, target: string): string {
+  const rel = path.relative(path.resolve(fromDir), path.resolve(target));
+  // Another drive (Windows) has no relative form.
+  if (path.isAbsolute(rel)) return path.resolve(target);
+  return (rel === '' ? '.' : rel).split(path.sep).join('/');
+}
+
+/** Absolute path of a link stored in the config of `fromDir` (relative or absolute). */
+export function resolveLink(fromDir: string, value: string): string {
+  return path.resolve(fromDir, value);
+}
+
+/** The planning repository an Execution Plane points to, as an absolute path. */
+export function planRepoOf(dir: string, config: { plan_repo?: string | undefined } | null | undefined): string | undefined {
+  return config?.plan_repo ? resolveLink(dir, config.plan_repo) : undefined;
+}
+
 export function isWildcardEntry(entry: string): boolean {
   return /[*?]/.test(entry);
 }
