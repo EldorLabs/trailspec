@@ -669,6 +669,7 @@ export async function executeInteractiveInit(
           const candidate = (rawAdapter.trim().toLowerCase() || 'gemini') as AdapterName;
           if (
             candidate !== 'gemini' &&
+            candidate !== 'agy' &&
             candidate !== 'claude' &&
             candidate !== 'opencode' &&
             candidate !== 'ide-manual'

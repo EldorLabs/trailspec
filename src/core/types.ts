@@ -12,6 +12,7 @@ export type ModelTier = 'fast' | 'reasoning';
 
 export type AdapterName =
   | 'gemini'
+  | 'agy'
   | 'claude'
   | 'opencode'
   | 'ide-manual'

@@ -140,3 +140,15 @@ test('init flags: --code-dir is repeatable and takes wildcards, --guard-allow to
   assert.notEqual(bad.status, 0);
   assert.match(bad.stderr, /agent, claude, opencode/);
 });
+
+test('agy executor: adapter is accepted, command takes the prompt as an argument, driver offers it without gemini', async () => {
+  const { buildAdapterCommand, resolveAdapterName } = await import('../src/core/agent-adapter.js');
+  assert.equal(resolveAdapterName('agy'), 'agy');
+  const built = buildAdapterCommand({ adapter: 'agy', model: 'm' } as never);
+  assert.equal(built.command, 'agy');
+  assert.deepEqual(built.args, ['--dangerously-skip-permissions', '--model', 'm']);
+  const agent = getDriver('agent')!;
+  assert.equal(agent.executor?.((bin) => bin === 'agy')?.adapter, 'agy');
+  assert.equal(agent.executor?.((bin) => bin === 'gemini')?.adapter, 'gemini');
+  assert.equal(agent.executor?.(() => false)?.adapter, 'ide-manual');
+});

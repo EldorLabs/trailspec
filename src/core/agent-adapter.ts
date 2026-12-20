@@ -146,6 +146,13 @@ export function buildAdapterCommand(input: AgentInvocationInput): {
       if (input.model) args.push('-m', input.model);
       return { command: 'gemini', args };
     }
+    case 'agy': {
+      // Antigravity CLI: `-p` needs the prompt attached (`-p=<text>`) and ignores stdin, so the
+      // prompt is added by `executeAgent` (a short pointer to a prompt file; see `usesPromptArg`).
+      const args = ['--dangerously-skip-permissions'];
+      if (input.model) args.push('--model', input.model);
+      return { command: 'agy', args };
+    }
     case 'claude': {
       const args = ['-p', '--output-format', 'stream-json', '--verbose'];
       if (input.model) args.push('--model', input.model);
@@ -535,9 +542,23 @@ export class CliAgentExecutor implements AgentExecutor {
     let spawnArgs = args;
     let spawnShell: boolean = process.platform === 'win32';
 
+    // CLIs that take the prompt as an argument (not stdin): the prompt goes to a file inside the
+    // working repository and the argument only points to it, so size, quotes and newlines never
+    // hit the command line limits.
+    const promptViaArg = input.adapter === 'agy';
+    if (promptViaArg) {
+      const promptDir = path.join(input.cwd, '.trailspec', 'prompts');
+      fs.mkdirSync(promptDir, { recursive: true });
+      const promptFile = path.join(promptDir, `${input.role}-${Date.now()}.md`);
+      fs.writeFileSync(promptFile, input.prompt, 'utf8');
+      spawnArgs = [...args, `-p=Leia o arquivo ${promptFile} e execute exatamente as instruções que ele contém. Não responda antes de ler.`];
+      // A real executable: no shell, so Node quotes the argument that has spaces.
+      if (/\.exe$/i.test(resolvedCommand)) spawnShell = false;
+    }
+
     if (isPs1) {
       spawnCmd = 'powershell.exe';
-      spawnArgs = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', resolvedCommand, ...args];
+      spawnArgs = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', resolvedCommand, ...spawnArgs];
       spawnShell = false;
     }
 
@@ -600,7 +621,7 @@ export class CliAgentExecutor implements AgentExecutor {
           // Ignora EPIPE caso o processo filho feche stdin antes de consumir tudo
         });
         child.stdin.setDefaultEncoding('utf8');
-        child.stdin.write(input.prompt);
+        if (!promptViaArg) child.stdin.write(input.prompt);
         child.stdin.end();
       }
 
@@ -673,6 +694,7 @@ export function resolveAdapterName(
 
   if (
     candidate === 'gemini' ||
+    candidate === 'agy' ||
     candidate === 'claude' ||
     candidate === 'opencode' ||
     candidate === 'ide-manual' ||
@@ -681,6 +703,6 @@ export function resolveAdapterName(
     return candidate as AdapterName;
   }
   throw new Error(
-    t(`Adaptador CLI inválido: "{candidate}". Valores suportados: gemini, claude, opencode, ide-manual ou custom:<id> (ferramenta registrada no init).`, { candidate: candidate })
+    t(`Adaptador CLI inválido: "{candidate}". Valores suportados: gemini, agy, claude, opencode, ide-manual ou custom:<id> (ferramenta registrada no init).`, { candidate: candidate })
   );
 }

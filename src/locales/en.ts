@@ -293,7 +293,7 @@ export const en: Record<string, string> = {
   "[trailspec error] CLI \"{command}\" ({adapter}) não foi encontrado no PATH do sistema.\n": "[trailspec error] CLI \"{command}\" ({adapter}) was not found on the system PATH.\n",
   "Certifique-se de que \"{command}\" está instalado e acessível no terminal (PowerShell/CMD),\n": "Make sure \"{command}\" is installed and reachable from the terminal (PowerShell/CMD),\n",
   "ou reconfigure o executor padrão via \"trailspec init\".": "or reconfigure the default executor with \"trailspec init\".",
-  "Adaptador CLI inválido: \"{candidate}\". Valores suportados: gemini, claude, opencode, ide-manual ou custom:<id> (ferramenta registrada no init).": "Invalid CLI adapter: \"{candidate}\". Supported values: gemini, claude, opencode, ide-manual or custom:<id> (tool registered in init).",
+  "Adaptador CLI inválido: \"{candidate}\". Valores suportados: gemini, agy, claude, opencode, ide-manual ou custom:<id> (ferramenta registrada no init).": "Invalid CLI adapter: \"{candidate}\". Supported values: gemini, agy, claude, opencode, ide-manual or custom:<id> (tool registered in init).",
   "Travamento detectado no Circuit Breaker: o mesmo erro exato repetiu por 2 vezes consecutivas. Intervenção humana necessária.": "Circuit Breaker lock-up detected: the exact same error repeated 2 times in a row. Human intervention required.",
   "Limite máximo de tentativas ({maxRetries}) atingido no Circuit Breaker. Intervenção humana necessária.": "Maximum attempt limit ({maxRetries}) reached in the Circuit Breaker. Human intervention required.",
   "target_repo não é um repositório Git válido: {repoDir}": "target_repo is not a valid Git repository: {repoDir}",

@@ -166,11 +166,13 @@ const antigravityDriver: AgentDriver = {
   homeDirs: ['.gemini'],
   discovery: { agents: [], skills: ['.agent/skills', '.agents/skills'] },
   ownedFiles: [posix(AGY_HOOKS_FILE)],
-  adapters: ['gemini', 'ide-manual'],
+  adapters: ['gemini', 'agy', 'ide-manual'],
   executor: (hasBinary) =>
     hasBinary('gemini')
       ? { adapter: 'gemini', label: 'Gemini CLI (gemini)', hint: 'executa via CLI gemini -p' }
-      : { adapter: 'ide-manual', label: 'Antigravity IDE (ide-manual)', hint: t('sem CLI de execução; roda direto no chat do IDE') },
+      : hasBinary('agy')
+        ? { adapter: 'agy', label: 'Antigravity CLI (agy)', hint: 'executa via CLI agy -p' }
+        : { adapter: 'ide-manual', label: 'Antigravity IDE (ide-manual)', hint: t('sem CLI de execução; roda direto no chat do IDE') },
   hooks: {
     flag: 'agy',
     ensure: (repoDir, options) => ({ [posix(AGY_HOOKS_FILE)]: ensureAgyHooks(repoDir, options) }),
