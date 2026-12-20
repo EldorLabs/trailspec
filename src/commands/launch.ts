@@ -91,8 +91,7 @@ export function planLaunch(options: LaunchOptions): LaunchPlan {
     workDir = planDir;
     if (options.kind === 'intake') argument = options.storyPath ?? '';
     if (options.kind === 'refine') {
-      if (!options.storyPath) throw new Error(t('Informe a história: trailspec refine <história>.'));
-      argument = options.storyPath;
+      argument = options.storyPath ?? '';
     }
     if (options.kind === 'bootstrap' && codeRepoPaths(planDir, readTrailspecConfig(planDir)).length === 0) {
       throw new Error(t('Nenhum repositório de código vinculado a este plano. Rode `trailspec repos add <caminho>`.'));

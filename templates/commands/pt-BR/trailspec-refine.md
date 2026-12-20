@@ -3,7 +3,7 @@ description: Refina uma história (negócio ou técnico) nesta sessão, conforme
 argument-hint: stories/NNN-nome
 ---
 
-Você refina a história `$ARGUMENTS`. Trabalhe aqui, no chat, para que o usuário acompanhe e responda às perguntas. O Trailspec não chama nenhum modelo.
+Você refina a história `$ARGUMENTS`. **Se `$ARGUMENTS` estiver vazio**, rode `trailspec status` e pergunte ao usuário qual história refinar ou se quer começar uma nova (pelo negócio). Se ele já tiver o negócio pronto (do PO), siga o comando `/trailspec-intake`. **Se `$ARGUMENTS` estiver vazio**, rode `trailspec status` e pergunte ao usuário qual história refinar ou se quer começar uma nova (pelo negócio). Se ele já tiver o negócio pronto (do PO), siga o comando `/trailspec-intake`. Trabalhe aqui, no chat, para que o usuário acompanhe e responda às perguntas. O Trailspec não chama nenhum modelo.
 
 ## Passo a passo
 

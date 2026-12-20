@@ -148,8 +148,8 @@ In companies, the business refinement is usually done by the PO, **outside Trail
 and start straight at the technical side:
 
 ```bash
-trailspec intake po-social-login.md        # creates stories/NNN-.../ with the original in fonte/ and opens the agent
-trailspec intake                           # no file: the agent asks for the document (or pasted text)
+trailspec refine tec po-social-login.md    # creates stories/NNN-.../ with the original in fonte/ and opens the agent
+trailspec refine tec                       # no file: the agent asks for the document (or pasted text)
 ```
 
 The agent (the `/trailspec-intake` command) **does not redo the business side**: it stores the PO's text as
@@ -367,8 +367,8 @@ trailspec run 001-x --dry-run           # only show the command that would be op
 |---|---|
 | `init` | Sets up plan and code (wizard or flags) |
 | `bootstrap` | Opens the agent to map the existing code |
-| `intake [file]` | Takes the ready business story (PO), stores it in the standard and goes on to technical |
-| `refine <story>` | Opens the agent to refine (scout or surveyor) |
+| `refine [story]` | Opens the agent to refine (scout or surveyor); with no argument, the agent asks which |
+| `refine tec [file]` | Skips the business side: takes the ready story (PO), stores it in the standard and goes on to technical |
 | `answer <story>` | Answers the blocking questions |
 | `validate <story>` | Validates the `handoff.yaml` |
 | `run <story>` | Opens the agent in the code to execute the story |

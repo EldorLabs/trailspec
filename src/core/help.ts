@@ -10,7 +10,7 @@ interface HelpGroup {
 function groups(): HelpGroup[] {
   return [
     { title: t('Começar'), commands: ['init', 'bootstrap', 'migrate-plan'] },
-    { title: t('Fluxo da história'), commands: ['intake', 'refine', 'answer', 'validate', 'phase', 'run', 'close'] },
+    { title: t('Fluxo da história'), commands: ['refine', 'answer', 'validate', 'phase', 'run', 'close'] },
     { title: t('Memória e decisões'), commands: ['status', 'memory', 'checkpoint', 'adr'] },
     { title: t('Manutenção'), commands: ['doctor', 'update', 'docs'] },
   ];
@@ -22,8 +22,7 @@ function summaries(): Record<string, string> {
     init: t('Configura um Control Plane ou Execution Plane'),
     bootstrap: t('Abre seu agente para mapear o código existente'),
     'migrate-plan': t('Normaliza documentação legada para o padrão'),
-    intake: t('Recebe uma história de negócio pronta (PO) e segue para o técnico'),
-    refine: t('Abre seu agente para refinar a história'),
+    refine: t('Abre seu agente para refinar ("tec" pula o negócio)'),
     answer: t('Responde as perguntas bloqueantes'),
     validate: t('Valida o handoff.yaml da história'),
     phase: t('Executa a história na sua sessão, fase por fase'),

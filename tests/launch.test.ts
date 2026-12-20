@@ -63,7 +63,7 @@ test('bootstrap and refine open the planning repository; the agent comes from th
   assert.deepEqual(boot.args, ['/trailspec-bootstrap']);
   const refine = planLaunch({ kind: 'refine', storyPath: 'stories/001-x', cwd: w.plan });
   assert.deepEqual(refine.args, ['/trailspec-refine stories/001-x']);
-  assert.throws(() => planLaunch({ kind: 'refine', cwd: w.plan }), /história/);
+  assert.deepEqual(planLaunch({ kind: 'refine', cwd: w.plan }).args, ['/trailspec-refine']);
   assert.throws(() => planLaunch({ kind: 'run', storyPath: 'stories/001-x', agent: 'nao-existe', cwd: w.plan }), /desconhecido/);
 });
 
