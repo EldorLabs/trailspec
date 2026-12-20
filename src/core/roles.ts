@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { listDrivers } from './agent-drivers.js';
 import type { ContentLang } from './content-lang.js';
 import type { PlaneRole, RoleRoute } from './types.js';
 
@@ -261,14 +262,13 @@ export function detectWorkspaceAgents(repoDir: string, options: { home?: string;
     }
   };
 
+  // Each CLI's driver says where ITS agents and skills live (built-in ones and the forks' alike).
+  const drivers = listDrivers(repoDir);
   for (const [root, label] of [[repoDir, '.'], [home, '~']] as const) {
-    scanAgents(path.join(root, '.claude', 'agents'), `${label}/.claude/agents`);
-    scanAgents(path.join(root, '.opencode', 'agents'), `${label}/.opencode/agents`);
-    scanAgents(path.join(root, '.opencode', 'agent'), `${label}/.opencode/agent`);
-    scanSkills(path.join(root, '.claude', 'skills'), `${label}/.claude/skills`);
-    scanSkills(path.join(root, '.opencode', 'skills'), `${label}/.opencode/skills`);
-    scanSkills(path.join(root, '.agent', 'skills'), `${label}/.agent/skills`);
-    scanSkills(path.join(root, '.agents', 'skills'), `${label}/.agents/skills`);
+    for (const driver of drivers) {
+      for (const dir of driver.discovery.agents) scanAgents(path.join(root, dir), `${label}/${dir}`);
+      for (const dir of driver.discovery.skills) scanSkills(path.join(root, dir), `${label}/${dir}`);
+    }
   }
   return found;
 }

@@ -1,0 +1,60 @@
+# Agent drivers: plugging another CLI into Trailspec
+
+Everything Trailspec knows about an agent CLI (Claude Code, Antigravity/Gemini, OpenCode, or your
+company's own) lives in one `AgentDriver` (`src/core/agent-drivers.ts`). `init`, `update`, `doctor`,
+`roles` and `trailspec hook` iterate the drivers; no other module may branch on a specific agent.
+If something only works for Claude Code, that is a bug in the driver layer: fix it there.
+
+## What a driver declares
+
+| Field | Meaning |
+|---|---|
+| `id`, `label`, `hint`, `order` | Target id in `.trailspec/config.yaml` (`targets`) and the init menu entry |
+| `binaries` | Executables whose presence means the CLI is installed |
+| `skills.dir`, `skills.layout` | Where skills go; `folder` = `<dir>/<name>/SKILL.md`, `flat` = `<dir>/<name>.md` |
+| `commandsDir` | Slash commands / workflows (`/trailspec-run`) |
+| `instructionFiles` | Files that receive the Trailspec instruction block |
+| `homeDirs` | The CLI's own folders under `~` that the guards leave editable |
+| `discovery` | Where the user's own agents and skills live (for `roles detect`) |
+| `ownedFiles` | Files the hooks write (so `update` reports changes) |
+| `adapters`, `executor` | Headless executors (legacy `trailspec run`) |
+| `hooks` | Guard and context wiring (optional, needs code) |
+
+## Option 1: YAML only (no hooks)
+
+Put `acme.yaml` in `<repo>/.trailspec/agents/` or in `~/.trailspec/agents/` (`$TRAILSPEC_HOME/agents/`):
+
+```yaml
+id: acme
+label: Acme CLI
+binaries: [acme]
+skills: { dir: .acme/skills, layout: folder }   # folder | flat (default flat)
+commands_dir: .acme/commands                    # default <root>/commands
+instruction_files: [AGENTS.md]                  # default
+home_dirs: [.acme]                              # default: first segment of skills.dir
+discovery: { agents: [.acme/agents], skills: [.acme/skills] }
+```
+
+Then `trailspec init --targets acme` installs skills, commands and the instruction block, and
+`doctor`/`update` keep them current. Repository drivers win over user ones, user ones over built-ins.
+
+## Option 2: with hooks (guard, context injection)
+
+Each CLI has its own hook protocol, so hooks are code. From your fork's entry point:
+
+```ts
+registerAgentDriver({
+  ...driverFromYaml(yamlDoc),
+  hooks: {
+    flag: 'acme',                                   // `trailspec hook <event> --agent acme`
+    ensure: (repoDir, { guardOnly }) => ({ '.acme/hooks.json': writeHooks(repoDir, guardOnly) }),
+    inspect: (ctx) => [{ level: 'ok', message: '…', fixable: false }],
+    normalizeInput: (event, raw) => toClaudeShape(event, raw), // the guard reads one shape
+    denyOutput: (reason) => JSON.stringify({ decision: 'deny', reason }), // omit for stderr + exit 2
+    prompt: { skipRepeatedPrompt: true },           // CLI calls the prompt hook on every model call
+  },
+});
+```
+
+`normalizeInput` must return the Claude-shaped payload (`tool_name`, `tool_input`, `cwd`,
+`transcript_path`, `session_id`); the guard and the context builder are shared.

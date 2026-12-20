@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import * as clack from '@clack/prompts';
 import { Command } from 'commander';
 import { buildPreToolUseBlock, buildUserPromptContext, resetHookSession } from './commands/hook.js';
-import { agyContextOutput, agyDenyOutput, inputCwd, normalizeHookInput } from './core/agent-hooks.js';
+import { driverForHookFlag, listDrivers } from './core/agent-drivers.js';
+import { inputCwd } from './core/agent-hooks.js';
 import { listAdrs, setAdrStatus } from './commands/adr.js';
 import { executeCheckpoint, parseDecisionArg } from './commands/checkpoint.js';
 import { executeAnswer, listBlockingQuestions, readStorySpec } from './commands/answer.js';
@@ -73,10 +74,11 @@ function parseTargetsOption(raw?: string): SkillTarget[] | undefined {
     .filter((item) => item.length > 0);
   const valid: SkillTarget[] = [];
   for (const item of parsed) {
-    if (item === 'agent' || item === 'claude' || item === 'opencode') {
+    const known = listDrivers().map((driver) => driver.id);
+    if (known.includes(item)) {
       valid.push(item);
     } else {
-      throw new Error(t(`Target de skills inválido: "{item}". Use: agent, claude, opencode.`, { item: item }));
+      throw new Error(t(`Target de skills inválido: "{item}". Use: {known}.`, { item, known: known.join(', ') }));
     }
   }
   return valid;
@@ -120,7 +122,8 @@ export function buildProgram(): Command {
     .option('--role <role>', t('Papel único (modo legado): control-plane | execution-plane'))
     .option('--plan-repo <path>', t('Caminho do repositório Control Plane (com --role execution-plane)'))
     .option('--plan-dir <path>', t('Caminho do repositório Control Plane (setup dual sem interatividade)'))
-    .option('--code-dir <path>', t('Caminho do repositório Execution Plane (setup dual sem interatividade)'))
+    .option('--code-dir <path>', t('Caminho do repositório Execution Plane (setup dual sem interatividade; repetível e aceita curingas como services/* para 1:N)'), (value: string, previous: string[] = []) => [...previous, value])
+    .option('--guard-allow <path>', t('Caminho extra que o agente de planejamento pode editar (repetível)'), (value: string, previous: string[] = []) => [...previous, value])
     .option('--dir <path>', t('Diretório alvo (padrão: diretório atual)'))
     .option('--adapter <adapter>', t('Adaptador CLI padrão: gemini | claude | opencode'))
     .option('--targets <list>', t('Alvos de skills separados por vírgula: agent,claude,opencode'))
@@ -130,7 +133,8 @@ export function buildProgram(): Command {
       role?: string;
       planRepo?: string;
       planDir?: string;
-      codeDir?: string;
+      codeDir?: string[];
+      guardAllow?: string[];
       dir?: string;
       adapter?: string;
       targets?: string;
@@ -185,14 +189,16 @@ export function buildProgram(): Command {
       }
 
       if (opts.planDir || opts.codeDir) {
-        if (!opts.planDir || !opts.codeDir) {
+        if (!opts.planDir || !opts.codeDir || opts.codeDir.length === 0) {
           throw new Error(
             t('Para setup dual não-interativo, informe ambas as flags --plan-dir <path> e --code-dir <path>.')
           );
         }
         const dual = executeDualInit({
           planDir: opts.planDir,
-          codeDir: opts.codeDir,
+          codeDir: opts.codeDir[0]!,
+          ...(opts.codeDir.length > 1 || opts.codeDir[0]!.includes('*') ? { codeDirs: opts.codeDir } : {}),
+          ...(opts.guardAllow && opts.guardAllow.length > 0 ? { guardAllow: opts.guardAllow } : {}),
           ...(targets ? { targets } : {}),
           ...(adapter ? { adapter } : {}),
           ...(roles ? { roles } : {}),
@@ -267,30 +273,31 @@ export function buildProgram(): Command {
     .command('hook', { hidden: true })
     .description(t('Hooks determinísticos para agentes (uso interno). Eventos: user-prompt, session-start, pre-tool-use.'))
     .argument('<event>', 'Evento do hook (user-prompt | session-start | pre-tool-use)')
-    .option('--agent <nome>', 'Agente que chama o hook (claude | agy | opencode)', 'claude')
+    .option('--agent <nome>', 'Agente que chama o hook (o `flag` do driver; padrão: claude)', 'claude')
     .action(async (event: string, opts: { agent: string }) => {
       if (event !== 'user-prompt' && event !== 'session-start' && event !== 'pre-tool-use') {
         throw new Error(`Evento de hook desconhecido: ${event}`);
       }
-      if (opts.agent !== 'claude' && opts.agent !== 'agy' && opts.agent !== 'opencode') {
+      // The driver of the calling CLI decides everything that differs between CLIs.
+      const hooks = driverForHookFlag(opts.agent, process.cwd())?.hooks;
+      if (!hooks) {
         throw new Error(`Agente de hook desconhecido: ${opts.agent}`);
       }
-      const agent = opts.agent;
       let raw = '';
       if (!process.stdin.isTTY) {
         for await (const chunk of process.stdin) raw += String(chunk);
       }
-      raw = normalizeHookInput(agent, event, raw);
+      raw = hooks.normalizeInput(event, raw);
       const cwd = inputCwd(raw) ?? process.cwd();
       if (event === 'pre-tool-use') {
         const blocked = buildPreToolUseBlock(raw, cwd);
         if (!blocked) return;
-        if (agent === 'agy') {
-          // Antigravity decides from stdout JSON with exit 0; any other exit code fails open.
-          process.stdout.write(`${agyDenyOutput(blocked)}\n`);
+        if (hooks.denyOutput) {
+          // CLIs that decide from stdout JSON with exit 0 (any other exit code fails open there).
+          process.stdout.write(`${hooks.denyOutput(blocked)}\n`);
           return;
         }
-        // Claude Code and the OpenCode plugin: exit code 2 blocks and stderr goes to the model.
+        // Default protocol: exit code 2 blocks and stderr goes to the model.
         process.stderr.write(`${blocked}\n`);
         process.exitCode = 2;
         return;
@@ -299,9 +306,12 @@ export function buildProgram(): Command {
         resetHookSession(raw, cwd);
         return;
       }
-      const context = buildUserPromptContext(raw, cwd, { skipRepeatedPrompt: agent === 'agy', alwaysFull: agent === 'opencode' });
+      const context = buildUserPromptContext(raw, cwd, {
+        skipRepeatedPrompt: hooks.prompt?.skipRepeatedPrompt === true,
+        alwaysFull: hooks.prompt?.alwaysFull === true,
+      });
       if (!context) return;
-      process.stdout.write(agent === 'agy' ? `${agyContextOutput(context)}\n` : `${context}\n`);
+      process.stdout.write(`${hooks.contextOutput ? hooks.contextOutput(context) : context}\n`);
     });
 
   program

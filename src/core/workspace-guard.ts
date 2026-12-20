@@ -1,5 +1,6 @@
 import os from 'node:os';
 import path from 'node:path';
+import { allHomeDirs } from './agent-drivers.js';
 import { t } from './i18n.js';
 import { matchesAnyPattern } from './path-glob.js';
 import {
@@ -47,7 +48,7 @@ function deny(workspace: string, target: string): GuardDecision {
 
 function outside(target: string, ctx: WorkspaceGuardContext): boolean {
   const home = ctx.home ?? os.homedir();
-  const allowed = [ctx.workspace, path.join(home, '.claude'), ctx.tmp ?? os.tmpdir()];
+  const allowed = [ctx.workspace, ...allHomeDirs().map((dir) => path.join(home, dir)), ctx.tmp ?? os.tmpdir()];
   if (allowed.some((root) => isInside(target, root))) return false;
   return !(ctx.allow && matchesAnyPattern(target, ctx.workspace, ctx.allow));
 }

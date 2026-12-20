@@ -2,14 +2,12 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as clack from '@clack/prompts';
-import { AGY_HOOKS_FILE, OPENCODE_PLUGIN_FILE } from '../core/agent-hooks.js';
+import { driversFor, listDrivers } from '../core/agent-drivers.js';
 import { codeRepoPaths } from '../core/code-repos.js';
 import { markGlyph } from '../core/brand.js';
 import { t } from '../core/i18n.js';
 import { listRegisteredRepos, registerRepo, unregisterRepo } from '../core/registry.js';
 import {
-  COMMAND_DIR_MAP,
-  TARGET_DIR_MAP,
   ensureControlPlaneBase,
   instructionFilesForTargets,
   readTrailspecConfig,
@@ -82,14 +80,16 @@ function snapshot(dir: string): Map<string, string> {
     }
   };
   const targets = config?.targets ?? [];
-  for (const target of targets) {
-    walk(TARGET_DIR_MAP[target]);
-    if (config?.role === 'execution-plane') walk(COMMAND_DIR_MAP[target]);
+  for (const driver of driversFor(targets, dir)) {
+    walk(driver.skills.dir);
+    if (config?.role === 'execution-plane') walk(driver.commandsDir);
   }
   for (const tool of config?.custom_tools ?? []) walk(tool.skills_dir);
-  const instructionFiles = new Set(instructionFilesForTargets(targets));
+  const instructionFiles = new Set(instructionFilesForTargets(targets, dir));
   for (const tool of config?.custom_tools ?? []) instructionFiles.add(tool.instruction_file);
-  for (const f of [...instructionFiles, '.gitignore', '.claude/settings.json', AGY_HOOKS_FILE, OPENCODE_PLUGIN_FILE]) walk(f);
+  // Hook files of every known CLI, so a change is reported even if the target was just added.
+  const hookFiles = listDrivers(dir).flatMap((driver) => driver.ownedFiles);
+  for (const f of [...instructionFiles, '.gitignore', ...hookFiles]) walk(f);
   return files;
 }
 

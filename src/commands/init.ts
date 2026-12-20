@@ -8,6 +8,7 @@ import { PROMPT_CANCEL, multiselectPrompt, selectPrompt } from '../core/prompt.j
 import { ensureGitRepository, isGitRepository } from '../core/git-ops.js';
 import { detectStack, type StackDetectionResult } from '../core/stack-detector.js';
 import {
+  DEFAULT_TARGETS,
   appendTrailspecBlockNonDestructive,
   createFileIfMissing,
   ensureControlPlaneBase,
@@ -34,9 +35,11 @@ import { VERSION } from '../core/version.js';
 import { executionPlaneNotice } from '../core/setup-notice.js';
 import { registerRepo } from '../core/registry.js';
 import { ROUTABLE_ROLES, detectWorkspaceAgents, type DetectedAgent } from '../core/roles.js';
+import { isWildcardEntry, wildcardRoot } from '../core/code-repos.js';
+import { executeGuard } from './guard.js';
+import { executeRepos } from './repos.js';
 import { executeRoles } from './roles.js';
-import { ensureAgentHooks } from '../core/agent-hooks.js';
-import { ensureClaudeHooks } from '../core/claude-hooks.js';
+import { driversFor, ensureHooks, listDrivers } from '../core/agent-drivers.js';
 import { pick, resolveContentLang, type ContentLang } from '../core/content-lang.js';
 
 // ---------------------------------------------------------------------------
@@ -64,13 +67,22 @@ export interface InitResult {
 
 export interface DualInitOptions {
   planDir: string;
+  /** Primary code repository (or the folder in front of a wildcard). */
   codeDir: string;
+  /**
+   * Every code repository this plan drives (1:N). Each entry is a repository path or a wildcard
+   * such as `services/*` (the folder in front of the wildcard owns `.trailspec/`). The first entry
+   * is the primary one; when omitted, `codeDir` is the only repository.
+   */
+  codeDirs?: string[];
   targets?: SkillTarget[];
   customTools?: CustomTool[];
   adapter?: AdapterName;
   initGit?: boolean;
   /** Roles handed to the user's own agents right after setup (same as `trailspec roles use`). */
   roles?: Record<string, RoleRoute>;
+  /** Extra paths the planner agent may edit (`guard.allow`, same as `trailspec guard allow`). */
+  guardAllow?: string[];
 }
 
 export interface DualInitResult {
@@ -302,7 +314,7 @@ export function executeInit(options: InitOptions): InitResult {
 
 function initPlane(options: InitOptions): InitResult {
   const targetDir = path.resolve(options.targetDir ?? process.cwd());
-  const targets: SkillTarget[] = options.targets ?? ['agent', 'claude', 'opencode'];
+  const targets: SkillTarget[] = options.targets ?? DEFAULT_TARGETS;
   const fileActions: Record<string, string> = {};
 
   if (!fs.existsSync(targetDir)) {
@@ -381,11 +393,8 @@ function initPlane(options: InitOptions): InitResult {
   writeTrailspecConfig(targetDir, config);
   fileActions['.trailspec/config.yaml'] = 'written';
 
-  if (targets.includes('claude')) {
-    // While a story runs, the code agent stays inside this repository (core/workspace-guard.ts).
-    fileActions['.claude/settings.json'] = ensureClaudeHooks(targetDir, { guardOnly: true });
-  }
-  Object.assign(fileActions, ensureAgentHooks(targetDir, targets, { guardOnly: true }));
+  // While a story runs, the code agent stays inside this repository (core/workspace-guard.ts).
+  Object.assign(fileActions, ensureHooks(targetDir, targets, { guardOnly: true }));
 
   const installedSkills = [
     ...installSkillsForRole(targetDir, 'execution-plane', targets, lang),
@@ -408,7 +417,9 @@ function initPlane(options: InitOptions): InitResult {
 
 export function executeDualInit(options: DualInitOptions): DualInitResult {
   const planDir = path.resolve(options.planDir);
-  const codeDir = path.resolve(options.codeDir);
+  const entries = (options.codeDirs && options.codeDirs.length > 0 ? options.codeDirs : [options.codeDir]).map((e) => path.resolve(e));
+  // A wildcard first entry: the folder before the `*` is the primary Execution Plane.
+  const codeDir = isWildcardEntry(entries[0]!) ? wildcardRoot(entries[0]!) : entries[0]!;
 
   if (planDir === codeDir) {
     throw new Error(
@@ -446,6 +457,23 @@ export function executeDualInit(options: DualInitOptions): DualInitResult {
     ...(options.customTools ? { customTools: options.customTools } : {}),
     ...(options.adapter ? { adapter: options.adapter } : {}),
   });
+
+  // 1:N — the remaining repositories (and wildcards) join the plan; each gets its own setup.
+  const extra = entries.filter((e) => e !== codeDir);
+  if (extra.length > 0) {
+    for (const entry of extra.filter((e) => !isWildcardEntry(e))) {
+      const isNew = isDirectoryEffectivelyEmpty(entry);
+      fs.mkdirSync(entry, { recursive: true });
+      if (options.initGit ?? isNew) ensureGitRepository(entry);
+    }
+    executeRepos({ action: 'add', paths: extra, cwd: planDir });
+    // `services/*` replaces its own root as the link.
+    if (!entries.includes(codeDir)) executeRepos({ action: 'remove', paths: [codeDir], cwd: planDir });
+  }
+
+  if (options.guardAllow && options.guardAllow.length > 0) {
+    executeGuard({ action: 'allow', paths: options.guardAllow, cwd: planDir });
+  }
 
   for (const [role, route] of Object.entries(options.roles ?? {})) {
     executeRoles({ action: 'use', role, agent: route.agent, ...(route.kind ? { kind: route.kind } : {}), cwd: planDir });
@@ -765,12 +793,9 @@ export async function executeInteractiveInit(
 // Clack TUI — rich interactive experience (real TTY only, called from cli.ts)
 // ---------------------------------------------------------------------------
 
-/** Map from clack multiselect value to SkillTarget */
-const TOOL_VALUE_MAP: Record<string, SkillTarget> = {
-  agent: 'agent',
-  claude: 'claude',
-  opencode: 'opencode',
-};
+function splitList(raw: string): string[] {
+  return raw.split(',').map((item) => item.trim()).filter(Boolean);
+}
 
 function isCancelled(val: unknown): boolean {
   return val === PROMPT_CANCEL || clack.isCancel(val);
@@ -1086,36 +1111,16 @@ export async function executeClackInit(options: {
   // -------------------------------------------------------------------------
   // Nothing pre-marked: the user opts in. Installed runtimes are only flagged in the label.
   const preselected: SkillTarget[] = options.targets ?? [];
-  // Antigravity ships as `agy`; Gemini CLI as `gemini`. Either one counts as installed.
-  const runtimeBinaries: Record<SkillTarget, string[]> = {
-    agent: ['gemini', 'agy'],
-    claude: ['claude'],
-    opencode: ['opencode'],
-  };
-  const foundBinary = (target: SkillTarget): string | undefined =>
-    runtimeBinaries[target].find((bin) => isBinaryAvailable(bin));
-  const runtimeLabel = (name: string, target: SkillTarget): string => {
-    const found = foundBinary(target);
-    return `${name} ${found ? `· instalado (${found})` : t('· não encontrado')}`;
+  // Every driver (built-in or added by a fork) shows up here; any of its binaries counts as installed.
+  const knownDrivers = listDrivers(options.cwd);
+  const runtimeLabel = (driver: (typeof knownDrivers)[number]): string => {
+    const found = driver.binaries.find((bin) => isBinaryAvailable(bin));
+    return `${driver.label} ${found ? `· instalado (${found})` : t('· não encontrado')}`;
   };
   const toolsRaw = await multiselectPrompt({
     message: t('Quais ferramentas você utiliza? (espaço marca, enter confirma)'),
     options: fitSelectOptions([
-      {
-        value: 'agent',
-        label: runtimeLabel('Antigravity / Gemini CLI', 'agent'),
-        hint: '.agent/skills/ + GEMINI.md',
-      },
-      {
-        value: 'claude',
-        label: runtimeLabel('Claude Code', 'claude'),
-        hint: '.claude/skills/ + CLAUDE.md',
-      },
-      {
-        value: 'opencode',
-        label: runtimeLabel('OpenCode', 'opencode'),
-        hint: '.opencode/skills/ + AGENTS.md',
-      },
+      ...knownDrivers.map((driver) => ({ value: driver.id, label: runtimeLabel(driver), hint: driver.hint })),
       {
         value: 'other',
         label: 'Outros · informar outra CLI',
@@ -1129,9 +1134,8 @@ export async function executeClackInit(options: {
     clack.cancel(t('Operação cancelada.'));
     process.exit(0);
   }
-  const selectedTargets = (toolsRaw as string[])
-    .map((v) => TOOL_VALUE_MAP[v])
-    .filter((t): t is SkillTarget => t !== undefined);
+  const knownIds = new Set(knownDrivers.map((driver) => driver.id));
+  const selectedTargets: SkillTarget[] = (toolsRaw as string[]).filter((v) => knownIds.has(v));
 
   const customTools: CustomTool[] = (toolsRaw as string[]).includes('other')
     ? await promptCustomTools()
@@ -1142,34 +1146,13 @@ export async function executeClackInit(options: {
   if (!primaryAdapter) {
     const adapterChoices: Array<{ value: AdapterName; label: string; hint?: string }> = [];
 
-    if (selectedTargets.includes('claude')) {
-      adapterChoices.push({
-        value: 'claude',
-        label: 'Claude Code (claude)',
-        hint: 'executa via CLI claude -p',
-      });
-    }
-    if (selectedTargets.includes('opencode')) {
-      adapterChoices.push({
-        value: 'opencode',
-        label: 'OpenCode (opencode)',
-        hint: 'executa via CLI opencode run',
-      });
-    }
-    if (selectedTargets.includes('agent')) {
-      if (isBinaryAvailable('gemini')) {
-        adapterChoices.push({
-          value: 'gemini',
-          label: 'Gemini CLI (gemini)',
-          hint: 'executa via CLI gemini -p',
-        });
-      } else {
-        adapterChoices.push({
-          value: 'ide-manual',
-          label: 'Antigravity IDE (ide-manual)',
-          hint: t('sem CLI de execução; roda direto no chat do IDE'),
-        });
-      }
+    // Executors come from the drivers, in menu order; the suggested one is the first whose CLI is installed.
+    let installedChoice: AdapterName | undefined;
+    for (const driver of driversFor(selectedTargets, options.cwd)) {
+      const executor = driver.executor?.((bin) => isBinaryAvailable(bin));
+      if (!executor) continue;
+      adapterChoices.push({ value: executor.adapter as AdapterName, label: executor.label, hint: executor.hint });
+      if (!installedChoice && driver.binaries.some((bin) => isBinaryAvailable(bin))) installedChoice = executor.adapter as AdapterName;
     }
     for (const tool of customTools) {
       adapterChoices.push({
@@ -1185,7 +1168,7 @@ export async function executeClackInit(options: {
       const selectedAdapterRaw = await selectPrompt({
         message: t('Executor padrão (bootstrap e run)?'),
         options: fitSelectOptions(adapterChoices),
-        initialValue: adapterChoices[0]?.value,
+        initialValue: installedChoice ?? adapterChoices[0]?.value,
       });
       if (isCancelled(selectedAdapterRaw)) {
         clack.cancel(t('Operação cancelada.'));
@@ -1298,6 +1281,40 @@ export async function executeClackInit(options: {
   }
 
   // -------------------------------------------------------------------------
+  // 3b. 1:N — more code repositories (or a wildcard) and extra editable paths
+  // -------------------------------------------------------------------------
+  const codeDirs: string[] = [codeDir];
+  const moreRepos = await clack.confirm({
+    message: t('Este plano dirige mais de um repositório de código (ex.: microsserviços)?'),
+    initialValue: false,
+  });
+  if (isCancelled(moreRepos)) {
+    clack.cancel(t('Operação cancelada.'));
+    process.exit(0);
+  }
+  if (moreRepos === true) {
+    const rawMore = await clack.text({
+      message: t('Outros repositórios ou curingas, separados por vírgula'),
+      placeholder: 'services/*, ../billing-api',
+    });
+    if (isCancelled(rawMore)) {
+      clack.cancel(t('Operação cancelada.'));
+      process.exit(0);
+    }
+    codeDirs.push(...splitList(rawMore as string).map((p) => path.resolve(cwd, p)));
+  }
+  const rawAllow = await clack.text({
+    message: t('Pastas extras que o agente de planejamento pode editar (opcional, separadas por vírgula)'),
+    placeholder: '../shared, docs/**',
+    defaultValue: '',
+  });
+  if (isCancelled(rawAllow)) {
+    clack.cancel(t('Operação cancelada.'));
+    process.exit(0);
+  }
+  const guardAllow = splitList(rawAllow as string);
+
+  // -------------------------------------------------------------------------
   // 4. Execute dual init with spinner
   // -------------------------------------------------------------------------
   const spinner = clack.spinner();
@@ -1308,6 +1325,8 @@ export async function executeClackInit(options: {
     dualResult = executeDualInit({
       planDir,
       codeDir,
+      ...(codeDirs.length > 1 ? { codeDirs } : {}),
+      ...(guardAllow.length > 0 ? { guardAllow } : {}),
       targets: selectedTargets,
       ...(customTools.length > 0 ? { customTools } : {}),
       ...(primaryAdapter ? { adapter: primaryAdapter } : {}),
@@ -1324,11 +1343,7 @@ export async function executeClackInit(options: {
   // 5. Summary note
   // -------------------------------------------------------------------------
   const toolLabels = [
-    ...selectedTargets.map((t) => {
-      if (t === 'agent') return 'Antigravity / Gemini CLI';
-      if (t === 'claude') return 'Claude Code';
-      return 'OpenCode';
-    }),
+    ...driversFor(selectedTargets, options.cwd).map((driver) => driver.label),
     ...customTools.map((t) => t.label),
   ];
 

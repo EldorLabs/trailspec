@@ -1,6 +1,10 @@
 export type PlaneRole = 'control-plane' | 'execution-plane';
 
-export type SkillTarget = 'agent' | 'claude' | 'opencode';
+/**
+ * Id of an agent driver (see core/agent-drivers.ts). The built-in ones are `agent` (Antigravity /
+ * Gemini CLI), `claude` and `opencode`; forks add their own.
+ */
+export type SkillTarget = string;
 
 export type ExecEffort = 'mechanical' | 'standard' | 'needs-judgment';
 

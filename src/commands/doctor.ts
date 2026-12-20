@@ -2,27 +2,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as clack from '@clack/prompts';
 import { isBinaryAvailable, findCustomTool } from '../core/agent-adapter.js';
-import { agyHooksOk, openCodePluginOk } from '../core/agent-hooks.js';
+import { driversFor, unknownTargets, type AgentDriver } from '../core/agent-drivers.js';
 import { codeRepoEntries } from '../core/code-repos.js';
 import { detectWorkspaceAgents } from '../core/roles.js';
 import { guardPolicy } from '../core/guard.js';
-import { TRAILSPEC_GUARD_HOOK_COMMAND, TRAILSPEC_HOOK_COMMAND, TRAILSPEC_SESSION_HOOK_COMMAND } from '../core/claude-hooks.js';
 import { getMemoryIndexPath, rebuildIndex } from '../core/memory-index.js';
 import { gitignoreState,
   controlPlaneInstructionBlock,
   SKILLS_BY_ROLE,
   TRAILSPEC_MARKER_END,
   TRAILSPEC_MARKER_START,
-  COMMAND_DIR_MAP,
   EXECUTION_COMMANDS,
-  TARGET_DIR_MAP,
   commandsSourceFor,
   ensureControlPlaneBase,
   instructionFilesForTargets,
   readTrailspecConfig,
   expectedSkillContent,
 } from '../core/template-installer.js';
-import type { SkillTarget } from '../core/types.js';
 import { executeInit } from './init.js';
 import { t } from '../core/i18n.js';
 import { markGlyph } from '../core/brand.js';
@@ -53,11 +49,10 @@ export interface DoctorResult {
   warnings: number;
 }
 
-function expectedSkillFile(target: SkillTarget, name: string): string {
-  const base = TARGET_DIR_MAP[target];
-  return target === 'claude'
-    ? path.join(base, name.replace(/\.md$/, ''), 'SKILL.md')
-    : path.join(base, name);
+function expectedSkillFile(driver: AgentDriver, name: string): string {
+  return driver.skills.layout === 'folder'
+    ? path.join(driver.skills.dir, name.replace(/\.md$/, ''), 'SKILL.md')
+    : path.join(driver.skills.dir, name);
 }
 
 function newestMtime(dir: string, depth = 0): number {
@@ -100,15 +95,16 @@ export function runChecks(dir: string): DoctorCheck[] {
   else if (policy.allow.length > 0) add('config', 'ok', t('Guarda ativa; caminhos extras permitidos: {list}.', { list: policy.allow.join(', ') }));
   const role = config.role;
   const targets = config.targets ?? [];
-  // Hooks of the agents other than Claude Code (Antigravity `agy`, OpenCode): the same guard, their own wiring.
-  const addAgentHookChecks = (guardOnly: boolean): void => {
-    if (targets.includes('agent')) {
-      if (agyHooksOk(dir, { guardOnly })) add('hook', 'ok', t('Hooks do Antigravity registrados (.agents/hooks.json).'));
-      else add('hook', 'warn', t('Hooks do Trailspec ausentes ou desatualizados em .agents/hooks.json (Antigravity).'), true);
-    }
-    if (targets.includes('opencode')) {
-      if (openCodePluginOk(dir, { guardOnly })) add('hook', 'ok', t('Plugin de guarda do OpenCode registrado (.opencode/plugins).'));
-      else add('hook', 'warn', t('Plugin de guarda do OpenCode ausente ou desatualizado em .opencode/plugins/trailspec-guard.js.'), true);
+  const drivers = driversFor(targets, dir);
+  for (const id of unknownTargets(targets, dir)) {
+    add('agents', 'warn', t('O agente "{id}" está em targets, mas nenhum driver o declara (.trailspec/agents/{id}.yaml ou registerAgentDriver).', { id }));
+  }
+  // Hooks (guard, context): every driver that has hooks reports its own state.
+  const addHookChecks = (): void => {
+    for (const driver of drivers) {
+      for (const finding of driver.hooks?.inspect({ repoDir: dir, plane: role, guardEnabled: guardPolicy(config).enabled }) ?? []) {
+        add('hook', finding.level, finding.message, finding.fixable);
+      }
     }
   };
   const customTools = config.custom_tools ?? [];
@@ -141,16 +137,16 @@ export function runChecks(dir: string): DoctorCheck[] {
   const lang = resolveContentLang(dir);
   const skillNames = SKILLS_BY_ROLE[role];
   const problems: string[] = [];
-  for (const target of targets) {
+  for (const driver of drivers) {
     for (const name of skillNames) {
-      const dest = path.join(dir, expectedSkillFile(target, name));
+      const dest = path.join(dir, expectedSkillFile(driver, name));
       if (!fs.existsSync(dest)) {
-        problems.push(t('{file} ausente', { file: expectedSkillFile(target, name) }));
+        problems.push(t('{file} ausente', { file: expectedSkillFile(driver, name) }));
       } else if (fs.readFileSync(dest, 'utf8') !== expectedSkillContent(dir, name, lang)) {
-        problems.push(t('{file} desatualizada', { file: expectedSkillFile(target, name) }));
+        problems.push(t('{file} desatualizada', { file: expectedSkillFile(driver, name) }));
       }
-      if (target === 'claude' && fs.existsSync(path.join(dir, TARGET_DIR_MAP.claude, name))) {
-        problems.push(t(`{claude}/{name} está no formato antigo (o Claude Code ignora)`, { claude: TARGET_DIR_MAP.claude, name: name }));
+      if (driver.skills.layout === 'folder' && fs.existsSync(path.join(dir, driver.skills.dir, name))) {
+        problems.push(t(`{dir}/{name} está no formato antigo ({label} ignora)`, { dir: driver.skills.dir, name, label: driver.label }));
       }
     }
   }
@@ -165,24 +161,11 @@ export function runChecks(dir: string): DoctorCheck[] {
 
   // Slash commands (/trailspec-run) and the workspace guard of the Execution Plane
   if (role === 'execution-plane') {
-    if (targets.includes('claude') && config.guard !== false) {
-      let guarded = false;
-      try {
-        const settings = JSON.parse(fs.readFileSync(path.join(dir, '.claude', 'settings.json'), 'utf8')) as {
-          hooks?: Record<string, Array<{ hooks?: Array<{ command?: string }> }> | undefined>;
-        };
-        guarded = Boolean(settings.hooks?.PreToolUse?.some((e) => e.hooks?.some((h) => h.command === TRAILSPEC_GUARD_HOOK_COMMAND)));
-      } catch {
-        guarded = false;
-      }
-      if (guarded) add('hook', 'ok', t('Guarda do workspace registrada (o agente de código fica dentro do repositório durante a história).'));
-      else add('hook', 'warn', t('Guarda do workspace (`PreToolUse`) ausente em .claude/settings.json.'), true);
-    }
-    if (config.guard !== false) addAgentHookChecks(true);
+    addHookChecks();
     const stale: string[] = [];
-    for (const target of targets) {
+    for (const driver of drivers) {
       for (const name of EXECUTION_COMMANDS) {
-        const rel = path.join(COMMAND_DIR_MAP[target], name);
+        const rel = path.join(driver.commandsDir, name);
         const dest = path.join(dir, rel);
         const source = path.join(commandsSourceFor(lang), name);
         if (!fs.existsSync(dest)) stale.push(t('{file} ausente', { file: rel }));
@@ -193,23 +176,23 @@ export function runChecks(dir: string): DoctorCheck[] {
     else add('commands', 'warn', t('Comandos de barra: {list}.', { list: stale.join('; ') }), true);
   }
 
-  // Loose .md files in .claude/skills: Claude Code only discovers <name>/SKILL.md, so these are silently ignored.
-  if (targets.includes('claude')) {
-    const claudeSkills = path.join(dir, TARGET_DIR_MAP.claude);
+  // Loose .md files in a skills folder whose CLI only discovers <name>/SKILL.md are silently ignored.
+  for (const driver of drivers.filter((d) => d.skills.layout === 'folder')) {
+    const skillsDir = path.join(dir, driver.skills.dir);
     const trailspecNames = new Set(skillNames);
-    const loose = fs.existsSync(claudeSkills)
-      ? fs.readdirSync(claudeSkills, { withFileTypes: true })
+    const loose = fs.existsSync(skillsDir)
+      ? fs.readdirSync(skillsDir, { withFileTypes: true })
           .filter((e) => e.isFile() && e.name.endsWith('.md') && !trailspecNames.has(e.name))
           .map((e) => e.name)
       : [];
     if (loose.length > 0) {
-      add('loose-skills', 'warn', t(`Arquivos soltos em {dir} que o Claude Code ignora: {list}. Para virarem skills, mova cada um para <nome>/SKILL.md com frontmatter (name, description).`, { dir: TARGET_DIR_MAP.claude, list: loose.join(', ') }));
+      add('loose-skills', 'warn', t(`Arquivos soltos em {dir} que {label} ignora: {list}. Para virarem skills, mova cada um para <nome>/SKILL.md com frontmatter (name, description).`, { dir: driver.skills.dir, label: driver.label, list: loose.join(', ') }));
     }
   }
 
   // Instruction files carry the current block
   if (role === 'control-plane') {
-    const files = new Set(instructionFilesForTargets(targets));
+    const files = new Set(instructionFilesForTargets(targets, dir));
     for (const t of customTools) files.add(t.instruction_file);
     const stale: string[] = [];
     for (const file of files) {
@@ -223,27 +206,7 @@ export function runChecks(dir: string): DoctorCheck[] {
     if (stale.length === 0) add('instructions', 'ok', t('Arquivos de instrução com o bloco atual do Trailspec.'));
     else add('instructions', 'warn', t('Bloco do Trailspec ausente/desatualizado em: {files}.', { files: stale.join(', ') }), true);
 
-    // Claude hook
-    if (targets.includes('claude')) {
-      const settingsPath = path.join(dir, '.claude', 'settings.json');
-      let hooked = false;
-      try {
-        const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8')) as {
-          hooks?: Record<string, Array<{ hooks?: Array<{ command?: string }> }> | undefined>;
-        };
-        const has = (event: string, command: string): boolean =>
-          Boolean(settings.hooks?.[event]?.some((e) => e.hooks?.some((h) => h.command === command)));
-        hooked =
-          has('UserPromptSubmit', TRAILSPEC_HOOK_COMMAND) &&
-          has('SessionStart', TRAILSPEC_SESSION_HOOK_COMMAND) &&
-          (config.guard === false || has('PreToolUse', TRAILSPEC_GUARD_HOOK_COMMAND));
-      } catch {
-        hooked = false;
-      }
-      if (hooked) add('hook', 'ok', t('Hook do Claude Code registrado.'));
-      else add('hook', 'warn', t('Hooks do Trailspec (`UserPromptSubmit`, `SessionStart` e `PreToolUse`) ausentes em .claude/settings.json.'), true);
-    }
-    addAgentHookChecks(false);
+    addHookChecks();
 
     // Memory index
     const indexPath = getMemoryIndexPath(dir);

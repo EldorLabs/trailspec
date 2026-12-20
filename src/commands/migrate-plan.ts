@@ -16,6 +16,7 @@ import {
   resolveControlPlaneRepo,
   type MemoryIndexResult,
 } from '../core/memory-index.js';
+import { driverRootDirs } from '../core/agent-drivers.js';
 import { buildMigrationManifest } from '../core/migration-manifest.js';
 import { materializeMigrationPlan } from '../core/migration-materializer.js';
 import {
@@ -101,10 +102,9 @@ export interface MigratePlanResult {
 const IGNORED_DIRS = new Set([
   '.git',
   '.trailspec',
-  '.agent',
+  // Folders every known CLI owns (skills, commands, hooks): never legacy documentation.
+  ...driverRootDirs(),
   '.agents',
-  '.claude',
-  '.opencode',
   'node_modules',
   'dist',
   'dist-test',

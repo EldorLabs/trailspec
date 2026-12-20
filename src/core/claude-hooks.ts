@@ -64,3 +64,25 @@ export function ensureClaudeHooks(
   fs.writeFileSync(settingsPath, `${JSON.stringify(settings, null, 2)}\n`, 'utf8');
   return existed ? 'updated' : 'created';
 }
+
+/**
+ * True when `.claude/settings.json` carries the hooks `ensureClaudeHooks` would write.
+ * `guardOnly` (code repository): only the guard is required. Otherwise the prompt and session hooks
+ * are required too, and the guard unless it was turned off in the config.
+ */
+export function claudeHooksOk(repoDir: string, options: { guardOnly: boolean; guardEnabled: boolean }): boolean {
+  try {
+    const settings = JSON.parse(fs.readFileSync(path.join(repoDir, '.claude', 'settings.json'), 'utf8')) as {
+      hooks?: Record<string, HookEntry[] | undefined>;
+    };
+    const has = (event: string, command: string): boolean => Boolean(settings.hooks?.[event]?.some((e) => e.hooks?.some((h) => h.command === command)));
+    if (options.guardOnly) return has('PreToolUse', TRAILSPEC_GUARD_HOOK_COMMAND);
+    return (
+      has('UserPromptSubmit', TRAILSPEC_HOOK_COMMAND) &&
+      has('SessionStart', TRAILSPEC_SESSION_HOOK_COMMAND) &&
+      (!options.guardEnabled || has('PreToolUse', TRAILSPEC_GUARD_HOOK_COMMAND))
+    );
+  } catch {
+    return false;
+  }
+}

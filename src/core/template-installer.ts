@@ -3,8 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import yaml from 'js-yaml';
 import { defaultAdapterModels } from './agent-adapter.js';
-import { ensureAgentHooks } from './agent-hooks.js';
-import { ensureClaudeHooks } from './claude-hooks.js';
+import { BUILTIN_DRIVERS, driverForAdapter, driversFor, ensureHooks, getDriver, listDrivers, skillRelPath } from './agent-drivers.js';
 import type { AdapterName, CustomTool, PlaneRole, SkillTarget, TrailspecConfig } from './types.js';
 import { t } from './i18n.js';
 import { pick, resolveContentLang, type ContentLang } from './content-lang.js';
@@ -80,28 +79,21 @@ export function controlPlaneInstructionBlock(lang: ContentLang): string {
  * Returns a map of relative filename → 'created' | 'preserved'.
  */
 /** Skill target matching an executor adapter. */
-export function adapterToTarget(adapter: AdapterName | undefined): SkillTarget | undefined {
-  if (adapter === 'claude') return 'claude';
-  if (adapter === 'opencode') return 'opencode';
-  if (adapter === 'gemini' || adapter === 'ide-manual') return 'agent';
-  return undefined;
+export function adapterToTarget(adapter: AdapterName | undefined, repoDir?: string): SkillTarget | undefined {
+  return driverForAdapter(adapter, repoDir)?.id;
 }
 
-/** Instruction files written for a set of tools (AGENTS.md is shared by agent and opencode). */
-export function instructionFilesForTargets(targets: SkillTarget[]): string[] {
+/** Instruction files written for a set of tools (a file shared by several tools is listed once). */
+export function instructionFilesForTargets(targets: SkillTarget[], repoDir?: string): string[] {
   const files = new Set<string>();
-  for (const t of targets) {
-    if (t === 'agent') {
-      files.add('GEMINI.md');
-      files.add('AGENTS.md');
-    } else if (t === 'claude') {
-      files.add('CLAUDE.md');
-    } else {
-      files.add('AGENTS.md');
-    }
+  for (const driver of driversFor(targets, repoDir)) {
+    for (const file of driver.instructionFiles) files.add(file);
   }
   return [...files];
 }
+
+/** Targets installed when nothing says otherwise: every built-in CLI. */
+export const DEFAULT_TARGETS: SkillTarget[] = BUILTIN_DRIVERS.map((driver) => driver.id);
 
 export function writeInstructionFile(
   targetDir: string,
@@ -113,14 +105,8 @@ export function writeInstructionFile(
 
   const result: Record<string, 'created' | 'appended' | 'updated'> = {};
 
-  // Each tool has its own canonical instruction file name
-  const filesByTarget: Record<SkillTarget, string[]> = {
-    agent: ['GEMINI.md', 'AGENTS.md'],
-    claude: ['CLAUDE.md'],
-    opencode: ['AGENTS.md'],
-  };
-
-  for (const fileName of filesByTarget[target]) {
+  // Each tool has its own canonical instruction file name (declared by its driver)
+  for (const fileName of getDriver(target, targetDir)?.instructionFiles ?? []) {
     const filePath = path.join(targetDir, fileName);
     // Marked block: added when missing, refreshed on later runs; user content stays untouched.
     result[fileName] = appendTrailspecBlockNonDestructive(
@@ -154,12 +140,6 @@ export const SKILLS_BY_ROLE: Record<PlaneRole, string[]> = {
   ],
 };
 
-export const TARGET_DIR_MAP: Record<SkillTarget, string> = {
-  agent: path.join('.agent', 'skills'),
-  claude: path.join('.claude', 'skills'),
-  opencode: path.join('.opencode', 'skills'),
-};
-
 export function resolveTemplatesDir(): string {
   const currentFile = fileURLToPath(import.meta.url);
   let dir = path.dirname(currentFile);
@@ -177,11 +157,10 @@ export function resolveTemplatesDir(): string {
 
 /** Relative (POSIX) path of an installed skill, whichever tool it was installed for. */
 export function skillPath(repoDir: string, skillName: string): string {
-  const candidates = [
-    `.claude/skills/${skillName}/SKILL.md`,
-    `.agent/skills/${skillName}.md`,
-    `.opencode/skills/${skillName}.md`,
-  ];
+  // The repository's own targets come first, so a missing skill points where its tool would look.
+  const own = driversFor(readTrailspecConfig(repoDir)?.targets ?? [], repoDir);
+  const drivers = [...own, ...listDrivers(repoDir).filter((d) => !own.includes(d))];
+  const candidates = drivers.map((driver) => skillRelPath(driver, skillName));
   return candidates.find((c) => fs.existsSync(path.join(repoDir, c))) ?? candidates[0]!;
 }
 
@@ -218,23 +197,23 @@ export function installCustomTools(
 export function installSkillsForRole(
   targetRepo: string,
   role: PlaneRole,
-  targets: SkillTarget[] = ['agent', 'claude', 'opencode'],
+  targets: SkillTarget[] = DEFAULT_TARGETS,
   lang: ContentLang = resolveContentLang(targetRepo)
 ): string[] {
   const skillsSourceDir = skillsSourceFor(lang);
   const skillFiles = SKILLS_BY_ROLE[role];
   const installedPaths: string[] = [];
 
-  for (const target of targets) {
-    const destDir = path.join(targetRepo, TARGET_DIR_MAP[target]);
+  for (const driver of driversFor(targets, targetRepo)) {
+    const destDir = path.join(targetRepo, driver.skills.dir);
     fs.mkdirSync(destDir, { recursive: true });
     for (const fileName of skillFiles) {
       const src = path.join(skillsSourceDir, fileName);
       if (!fs.existsSync(src)) {
         throw new Error(t('Template de skill ausente: {src}', { src }));
       }
-      if (target === 'claude') {
-        // Claude Code only discovers skills as <name>/SKILL.md; flat .md files are ignored.
+      if (driver.skills.layout === 'folder') {
+        // Some CLIs (Claude Code) only discover skills as <name>/SKILL.md; flat .md files are ignored.
         const skillName = fileName.replace(/\.md$/, '');
         const skillDir = path.join(destDir, skillName);
         fs.mkdirSync(skillDir, { recursive: true });
@@ -268,12 +247,6 @@ export function expectedSkillContent(repoDir: string, fileName: string, lang: Co
 
 /** Folder with the skill files of a content language (`templates/skills/<en|pt-BR>`). */
 /** Where each tool looks for slash commands / workflows. */
-export const COMMAND_DIR_MAP: Record<SkillTarget, string> = {
-  agent: path.join('.agent', 'workflows'),
-  claude: path.join('.claude', 'commands'),
-  opencode: path.join('.opencode', 'command'),
-};
-
 export const EXECUTION_COMMANDS = ['trailspec-run.md'] as const;
 
 export function commandsSourceFor(lang: ContentLang): string {
@@ -292,8 +265,8 @@ export function installCommandsForRole(
 ): string[] {
   if (role !== 'execution-plane') return [];
   const installed: string[] = [];
-  for (const target of targets) {
-    const destDir = path.join(targetRepo, COMMAND_DIR_MAP[target]);
+  for (const driver of driversFor(targets, targetRepo)) {
+    const destDir = path.join(targetRepo, driver.commandsDir);
     fs.mkdirSync(destDir, { recursive: true });
     for (const name of EXECUTION_COMMANDS) {
       const dest = path.join(destDir, name);
@@ -483,7 +456,7 @@ export function ensureControlPlaneBase(
   const resolvedDir = path.resolve(targetDir);
   const priorConfig = readTrailspecConfig(resolvedDir);
   const lang: ContentLang = options.contentLanguage ?? resolveContentLang(resolvedDir);
-  const adapterTarget = adapterToTarget(options.adapter ?? priorConfig?.default_adapter);
+  const adapterTarget = adapterToTarget(options.adapter ?? priorConfig?.default_adapter, resolvedDir);
   const effectiveAdapterName = options.adapter ?? priorConfig?.default_adapter;
   const targets: SkillTarget[] =
     options.targets ??
@@ -492,7 +465,7 @@ export function ensureControlPlaneBase(
       ? [adapterTarget]
       : effectiveAdapterName?.startsWith('custom:')
         ? []
-        : ['agent', 'claude', 'opencode']);
+        : DEFAULT_TARGETS);
   const customTools: CustomTool[] = options.customTools ?? priorConfig?.custom_tools ?? [];
   const fileActions: Record<string, string> = {};
 
@@ -580,9 +553,6 @@ export function ensureControlPlaneBase(
 
   const installedSkills = installSkillsForRole(resolvedDir, 'control-plane', targets, lang);
   Object.assign(fileActions, installCustomTools(resolvedDir, 'control-plane', customTools));
-  if (targets.includes('claude')) {
-    fileActions['.claude/settings.json'] = ensureClaudeHooks(resolvedDir);
-  }
-  Object.assign(fileActions, ensureAgentHooks(resolvedDir, targets));
+  Object.assign(fileActions, ensureHooks(resolvedDir, targets));
   return { fileActions, installedSkills };
 }

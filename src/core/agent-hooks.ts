@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { SkillTarget } from './types.js';
 
 /**
  * Hook wiring for the agents other than Claude Code, so the guard and the injected context are not
@@ -20,7 +19,7 @@ export const OPENCODE_PLUGIN_MARKER = '// trailspec-generated';
 
 const agyCommand = (event: string): string => `trailspec hook ${event} --agent agy`;
 
-type FileAction = 'created' | 'updated' | 'unchanged';
+export type FileAction = 'created' | 'updated' | 'unchanged';
 
 function agyHooksBlock(guardOnly: boolean): Record<string, unknown> {
   const handler = (event: string): Record<string, unknown> => ({ type: 'command', command: agyCommand(event), timeout: 10 });
@@ -156,18 +155,6 @@ export function openCodePluginOk(repoDir: string, options: { guardOnly?: boolean
   } catch {
     return false;
   }
-}
-
-/** Installs the hooks of every non-Claude target. Returns what happened to each file. */
-export function ensureAgentHooks(
-  repoDir: string,
-  targets: SkillTarget[],
-  options: { guardOnly?: boolean } = {}
-): Record<string, FileAction> {
-  const actions: Record<string, FileAction> = {};
-  if (targets.includes('agent')) actions[AGY_HOOKS_FILE.split(path.sep).join('/')] = ensureAgyHooks(repoDir, options);
-  if (targets.includes('opencode')) actions[OPENCODE_PLUGIN_FILE.split(path.sep).join('/')] = ensureOpenCodePlugin(repoDir, options);
-  return actions;
 }
 
 // ---------------------------------------------------------------------------------------------

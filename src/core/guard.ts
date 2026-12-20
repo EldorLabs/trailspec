@@ -1,5 +1,6 @@
 import os from 'node:os';
 import path from 'node:path';
+import { allHomeDirs } from './agent-drivers.js';
 import { t } from './i18n.js';
 import { matchesAnyPattern } from './path-glob.js';
 import type { TrailspecConfig } from './types.js';
@@ -217,7 +218,7 @@ function checkFileTool(input: GuardInput, ctx: GuardContext, cwd: string): Guard
   if (typeof raw !== 'string' || !raw) return { allow: true };
   const target = path.resolve(cwd, raw);
   const home = ctx.home ?? os.homedir();
-  const allowed = [ctx.planRepo, path.join(home, '.claude'), ctx.tmp ?? os.tmpdir()];
+  const allowed = [ctx.planRepo, ...allHomeDirs().map((dir) => path.join(home, dir)), ctx.tmp ?? os.tmpdir()];
   if (allowed.some((root) => isInside(target, root))) return { allow: true };
   if (ctx.allow && matchesAnyPattern(target, ctx.planRepo, ctx.allow)) return { allow: true };
   return deny(

@@ -2,7 +2,7 @@ import path from 'node:path';
 import { codeRepoPaths } from '../core/code-repos.js';
 import { t } from '../core/i18n.js';
 import { ROUTABLE_ROLES, detectWorkspaceAgents, isRoutableRole, rolePlanes, type DetectedAgent, type RoutableRole } from '../core/roles.js';
-import { installCustomTools, installSkillsForRole, readTrailspecConfig, writeTrailspecConfig } from '../core/template-installer.js';
+import { DEFAULT_TARGETS, installCustomTools, installSkillsForRole, readTrailspecConfig, writeTrailspecConfig } from '../core/template-installer.js';
 import type { RoleRoute, SkillTarget, TrailspecConfig } from '../core/types.js';
 
 export type RolesAction = 'list' | 'detect' | 'use' | 'reset';
@@ -52,7 +52,7 @@ function reposForRole(repo: string, config: TrailspecConfig, role: RoutableRole)
 function reinstallSkills(repo: string): void {
   const config = readTrailspecConfig(repo);
   if (!config) return;
-  const targets: SkillTarget[] = config.targets ?? ['agent', 'claude', 'opencode'];
+  const targets: SkillTarget[] = config.targets ?? DEFAULT_TARGETS;
   installSkillsForRole(repo, config.role, targets);
   if (config.custom_tools?.length) installCustomTools(repo, config.role, config.custom_tools);
 }
