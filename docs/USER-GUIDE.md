@@ -364,4 +364,5 @@ trailspec run 001-x --dry-run           # only show the command that would be op
 | `adr list/accept/deprecate` | Decision lifecycle |
 | `repos`, `guard`, `roles` | Several repositories, guard allow-list, your own agents |
 | `doctor [--fix]`, `update` | Check and update the installation |
+| `docs [guide\|forks\|drivers]` | Open the documentation on GitHub |
 | `migrate-plan` | Normalizes legacy documentation (uses AI) |

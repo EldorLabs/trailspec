@@ -116,3 +116,20 @@ test('links between the planes are stored relative, so the same config works on 
   fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('plan_repo: ../plan', `plan_repo: ${JSON.stringify(plan)}`));
   assert.equal(path.resolve(planLaunch({ kind: 'refine', storyPath: 'stories/001-x', cwd: code }).cwd), path.resolve(plan));
 });
+
+test('docs: links to the GitHub documentation in the interface language, opens only when asked', async () => {
+  const { executeDocs, docsUrl } = await import('../src/commands/docs.js');
+  const { setLocale } = await import('../src/core/i18n.js');
+  setLocale('pt-BR');
+  assert.equal(docsUrl('guide'), 'https://github.com/EldorLabs/trailspec/blob/main/docs/USER-GUIDE.pt-BR.md');
+  setLocale('en');
+  assert.equal(docsUrl('forks'), 'https://github.com/EldorLabs/trailspec/blob/main/docs/FORKS.md');
+  assert.equal(docsUrl('drivers'), 'https://github.com/EldorLabs/trailspec/blob/main/docs/agent-drivers.md');
+  const opened: string[] = [];
+  const result = executeDocs({ topic: 'guide', open: (url) => opened.push(url) });
+  assert.deepEqual(opened, [result.url]);
+  assert.equal(executeDocs({ noOpen: true, open: (url) => opened.push(url) }).opened, false);
+  assert.equal(opened.length, 1);
+  assert.throws(() => executeDocs({ topic: 'nada' }), /Unknown documentation topic/);
+  setLocale();
+});

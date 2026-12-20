@@ -20,6 +20,7 @@ import { executeUpdate } from './commands/update.js';
 import { checkPhase, finishStory, phaseStatus, startPhase, type PhaseOutcome } from './commands/phase.js';
 import { runMigrateCleanupFlow } from './commands/migrate-cleanup-flow.js';
 import { executeDoctor } from './commands/doctor.js';
+import { executeDocs } from './commands/docs.js';
 import { executeLaunch, type LaunchKind } from './commands/launch.js';
 import {
   executeClackInit,
@@ -651,6 +652,16 @@ export function buildProgram(): Command {
         ...(opts.dryRun ? { dryRun: true } : {}),
       });
       if (result.repos.some((r) => r.outcome === 'failed')) process.exitCode = 1;
+    });
+
+  program
+    .command('docs')
+    .description(t('Abre a documentação no GitHub (guide, forks ou drivers).'))
+    .argument('[tema]', t('guide (padrão), forks ou drivers'))
+    .option('--no-open', t('Só mostra o link, sem abrir o navegador'))
+    .action((tema: string | undefined, opts: { open: boolean }) => {
+      const result = executeDocs({ ...(tema ? { topic: tema } : {}), noOpen: !opts.open });
+      console.log(result.url);
     });
 
   program

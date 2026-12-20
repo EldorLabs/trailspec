@@ -366,4 +366,5 @@ O `bootstrap` e o `refine` aceitam as mesmas opções (e `--plan-repo`).
 | `adr list/accept/deprecate` | Ciclo de vida das decisões |
 | `repos`, `guard`, `roles` | Vários repositórios, liberação da guarda, agentes próprios |
 | `doctor [--fix]`, `update` | Verifica e atualiza a instalação |
+| `docs [guide\|forks\|drivers]` | Abre a documentação no GitHub |
 | `migrate-plan` | Normaliza documentação legada (usa IA) |
