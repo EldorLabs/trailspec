@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { executeDoctor } from '../src/commands/doctor.js';
-import { executeInit } from '../src/commands/init.js';
+import { executeDualInit, executeInit } from '../src/commands/init.js';
 import { executeRepos } from '../src/commands/repos.js';
 import { executeRoles } from '../src/commands/roles.js';
 import { executeUpdate } from '../src/commands/update.js';
@@ -104,4 +106,35 @@ test('roles use/reset: skills become bridges in every plane the role lives in, u
   assert.equal(fs.readFileSync(scoutPath, 'utf8'), builtIn, 'built-in skill restored byte for byte');
   assert.equal(readTrailspecConfig(f.plan)!.roles, undefined);
   assert.equal(executeRoles({ action: 'reset', role: 'scout', cwd: f.plan }).applied.length, 0, 'idempotent');
+});
+
+test('first configuration: executeDualInit and the --role-agent flag route roles right away', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'trailspec-roles-init-'));
+  const plan = path.join(root, 'plan');
+  const code = path.join(root, 'code');
+  const result = executeDualInit({ planDir: plan, codeDir: code, targets: ['claude'], adapter: 'claude', roles: { scout: { agent: 'refinador' }, warden: { agent: 'revisor', kind: 'subagent' } } });
+  assert.ok(result.planResult.targetDir);
+  assert.equal(readTrailspecConfig(plan)!.roles?.scout?.agent, 'refinador');
+  assert.equal(readTrailspecConfig(code)!.roles?.warden?.agent, 'revisor');
+  assert.ok(fs.readFileSync(path.join(plan, '.claude', 'skills', 'scout', 'SKILL.md'), 'utf8').includes(ROUTE_MARKER));
+  assert.ok(fs.readFileSync(path.join(code, '.claude', 'skills', 'warden', 'SKILL.md'), 'utf8').includes(ROUTE_MARKER));
+  assert.ok(!fs.readFileSync(path.join(code, '.claude', 'skills', 'trailblazer', 'SKILL.md'), 'utf8').includes(ROUTE_MARKER), 'the other roles keep the default');
+
+  const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
+  const plan2 = path.join(root, 'plan2');
+  const code2 = path.join(root, 'code2');
+  const ok = spawnSync(process.execPath, [cli, 'init', '--plan-dir', plan2, '--code-dir', code2, '--targets', 'claude', '--adapter', 'claude', '--role-agent', 'surveyor=tecnico-da-empresa', '--role-agent', 'sentinel=corretor'], { encoding: 'utf8' });
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(readTrailspecConfig(plan2)!.roles?.surveyor?.agent, 'tecnico-da-empresa');
+  assert.equal(readTrailspecConfig(code2)!.roles?.sentinel?.agent, 'corretor');
+
+  const bad = spawnSync(process.execPath, [cli, 'init', '--plan-dir', path.join(root, 'p3'), '--code-dir', path.join(root, 'c3'), '--targets', 'claude', '--role-agent', 'navigator=x'], { encoding: 'utf8' });
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr, /--role-agent inválido/);
+
+  // The roles command works from the CLI too.
+  const listed = spawnSync(process.execPath, [cli, 'roles', 'list'], { cwd: plan2, encoding: 'utf8' });
+  assert.equal(listed.status, 0, listed.stderr);
+  assert.match(listed.stdout, /surveyor\s+→ tecnico-da-empresa/);
+  assert.match(listed.stdout, /scout\s+(embutido|built-in)/);
 });

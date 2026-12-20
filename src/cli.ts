@@ -14,7 +14,7 @@ import { executeClose, type CloseStatus } from './commands/close.js';
 import { executeGuard, type GuardAction } from './commands/guard.js';
 import { executeRepos, type ReposAction } from './commands/repos.js';
 import { executeRoles } from './commands/roles.js';
-import { ROUTABLE_ROLES } from './core/roles.js';
+import { ROUTABLE_ROLES, isRoutableRole } from './core/roles.js';
 import { executeUpdate } from './commands/update.js';
 import { checkPhase, finishStory, phaseStatus, startPhase, type PhaseOutcome } from './commands/phase.js';
 import { runMigrateCleanupFlow } from './commands/migrate-cleanup-flow.js';
@@ -42,12 +42,28 @@ import { executeRun } from './commands/run.js';
 import { executePlanStatus, executeStatus } from './commands/status.js';
 import { executeValidate } from './commands/validate.js';
 import { readTrailspecConfig } from './core/template-installer.js';
-import type { AdapterName, PlaneRole, SkillTarget } from './core/types.js';
+import type { AdapterName, PlaneRole, RoleRoute, SkillTarget } from './core/types.js';
 import { t } from './core/i18n.js';
 import { formatRootHelp } from './core/help.js';
 import { executionPlaneNotice } from './core/setup-notice.js';
 import { VERSION } from './core/version.js';
 import { colorLevel, logoBlock } from './core/brand.js';
+
+/** `--role-agent scout=meu-refinador` (repeatable) → roles handed to the user's own agents. */
+function parseRoleAgentOptions(raw?: string[]): Record<string, RoleRoute> | undefined {
+  if (!raw || raw.length === 0) return undefined;
+  const roles: Record<string, RoleRoute> = {};
+  for (const item of raw) {
+    const eq = item.indexOf('=');
+    const role = (eq === -1 ? item : item.slice(0, eq)).trim();
+    const agent = (eq === -1 ? '' : item.slice(eq + 1)).trim();
+    if (!isRoutableRole(role) || !agent) {
+      throw new Error(t('--role-agent inválido: "{item}". Use papel=agente com um papel entre: {roles}.', { item, roles: ROUTABLE_ROLES.join(', ') }));
+    }
+    roles[role] = { agent };
+  }
+  return roles;
+}
 
 function parseTargetsOption(raw?: string): SkillTarget[] | undefined {
   if (!raw) return undefined;
@@ -108,6 +124,7 @@ export function buildProgram(): Command {
     .option('--dir <path>', t('Diretório alvo (padrão: diretório atual)'))
     .option('--adapter <adapter>', t('Adaptador CLI padrão: gemini | claude | opencode'))
     .option('--targets <list>', t('Alvos de skills separados por vírgula: agent,claude,opencode'))
+    .option('--role-agent <papel=agente>', t('Usa um agente seu no lugar do padrão para um papel (repetível), ex: scout=meu-refinador'), (value: string, previous: string[] = []) => [...previous, value])
     .option('--bootstrap', 'Executa trailspec bootstrap ao final do setup dual')
     .action(async (opts: {
       role?: string;
@@ -118,8 +135,10 @@ export function buildProgram(): Command {
       adapter?: string;
       targets?: string;
       bootstrap?: boolean;
+      roleAgent?: string[];
     }) => {
       const targets = parseTargetsOption(opts.targets);
+      const roles = parseRoleAgentOptions(opts.roleAgent);
       const adapter = opts.adapter as AdapterName | undefined;
 
       if (opts.role) {
@@ -142,6 +161,9 @@ export function buildProgram(): Command {
           console.log(
             `[trailspec init] Stack detectada: ${result.detectedStack.languages.join(', ')} (${result.detectedStack.manifests.join(', ')})`
           );
+        }
+        for (const [role, route] of Object.entries(roles ?? {})) {
+          executeRoles({ action: 'use', role, agent: route.agent, cwd: result.targetDir });
         }
         const notice = result.role === 'execution-plane' ? executionPlaneNotice(result) : undefined;
         if (notice) console.log(`\n${notice}`);
@@ -173,6 +195,7 @@ export function buildProgram(): Command {
           codeDir: opts.codeDir,
           ...(targets ? { targets } : {}),
           ...(adapter ? { adapter } : {}),
+          ...(roles ? { roles } : {}),
         });
         console.log(
           t(`[trailspec init] Setup dual concluído:\n- Control Plane: {targetDir}\n- Execution Plane: {targetDir2}`, { targetDir: dual.planResult.targetDir, targetDir2: dual.codeResult.targetDir })

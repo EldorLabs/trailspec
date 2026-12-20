@@ -19,7 +19,7 @@ import {
   readTrailspecConfig,
   writeTrailspecConfig,
 } from '../core/template-installer.js';
-import type { AdapterName, CustomTool, PlaneRole, SkillTarget, TrailspecConfig } from '../core/types.js';
+import type { AdapterName, CustomTool, PlaneRole, RoleRoute, SkillTarget, TrailspecConfig } from '../core/types.js';
 import { executeBootstrap, type BootstrapOptions, type BootstrapResult } from './bootstrap.js';
 import {
   detectLegacyPlanFiles,
@@ -33,6 +33,8 @@ import { colorLevel, logoBlock, markGlyph } from '../core/brand.js';
 import { VERSION } from '../core/version.js';
 import { executionPlaneNotice } from '../core/setup-notice.js';
 import { registerRepo } from '../core/registry.js';
+import { ROUTABLE_ROLES, detectWorkspaceAgents, type DetectedAgent } from '../core/roles.js';
+import { executeRoles } from './roles.js';
 import { ensureAgentHooks } from '../core/agent-hooks.js';
 import { ensureClaudeHooks } from '../core/claude-hooks.js';
 import { pick, resolveContentLang, type ContentLang } from '../core/content-lang.js';
@@ -67,6 +69,8 @@ export interface DualInitOptions {
   customTools?: CustomTool[];
   adapter?: AdapterName;
   initGit?: boolean;
+  /** Roles handed to the user's own agents right after setup (same as `trailspec roles use`). */
+  roles?: Record<string, RoleRoute>;
 }
 
 export interface DualInitResult {
@@ -442,6 +446,10 @@ export function executeDualInit(options: DualInitOptions): DualInitResult {
     ...(options.customTools ? { customTools: options.customTools } : {}),
     ...(options.adapter ? { adapter: options.adapter } : {}),
   });
+
+  for (const [role, route] of Object.entries(options.roles ?? {})) {
+    executeRoles({ action: 'use', role, agent: route.agent, ...(route.kind ? { kind: route.kind } : {}), cwd: planDir });
+  }
 
   return {
     planResult,
@@ -1345,6 +1353,8 @@ export async function executeClackInit(options: {
   const codeNotice = executionPlaneNotice(dualResult.codeResult);
   if (codeNotice) clack.note(codeNotice, t('Repositório de código'));
 
+  await offerClackRoleRouting(planDir, codeDir);
+
   // -------------------------------------------------------------------------
   // 6. Bootstrap offer (whenever Execution Plane already contains code)
   // -------------------------------------------------------------------------
@@ -1399,6 +1409,50 @@ export async function executeClackInit(options: {
   }
 
   clack.outro(t('Trailspec pronto! Próximo passo: crie sua primeira história em stories/.'));
+}
+
+/**
+ * First configuration: when the person already has agents of their own (workspace or user folder),
+ * offer to use them in place of the default Trailspec roles. Skipped silently when none exist.
+ */
+async function offerClackRoleRouting(planDir: string, codeDir: string): Promise<void> {
+  const seen = new Set<string>();
+  const detected: DetectedAgent[] = [];
+  for (const agent of [...detectWorkspaceAgents(planDir), ...detectWorkspaceAgents(codeDir)]) {
+    const key = `${agent.kind}:${agent.name}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      detected.push(agent);
+    }
+  }
+  if (detected.length === 0) return;
+
+  const wants = await clack.confirm({
+    message: t('Encontrei {count} agente(s) seu(s) neste workspace. Quer usá-los no lugar dos agentes padrão do Trailspec (refinamento, execução, revisão)?', { count: detected.length }),
+    initialValue: false,
+  });
+  if (isCancelled(wants) || !wants) return;
+
+  const rolesRaw = await multiselectPrompt({
+    message: t('Quais papéis passam a usar um agente seu? (os outros ficam com o padrão)'),
+    options: ROUTABLE_ROLES.map((role) => ({ value: role, label: role })),
+    required: false,
+  });
+  if (rolesRaw === PROMPT_CANCEL) return;
+
+  for (const role of rolesRaw) {
+    const choice = await selectPrompt({
+      message: t('Agente para o papel {role}:', { role }),
+      options: detected.map((agent) => ({ value: agent.name, label: `${agent.name} (${agent.kind})`, hint: agent.description?.slice(0, 80) })),
+    });
+    if (choice === PROMPT_CANCEL) return;
+    try {
+      executeRoles({ action: 'use', role, agent: choice, cwd: planDir });
+      clack.log.success(`${role} → ${choice}`);
+    } catch (err) {
+      clack.log.warn(err instanceof Error ? err.message : String(err));
+    }
+  }
 }
 
 /**
