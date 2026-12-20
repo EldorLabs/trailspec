@@ -155,7 +155,7 @@ Cada papel é um arquivo Markdown que qualquer agente compatível consegue execu
 |---|---|
 | `trailspec init` | Configura Control Plane e Execution Plane sem sobrescrever o que já existe |
 | `trailspec status` | Estágio de cada história, estado do índice e próximo passo (sem custo de LLM) |
-| `trailspec refine <história>` | Aciona `scout` ou `surveyor` conforme os artefatos da história |
+| `trailspec refine [história ou arquivo]` | Abre seu agente para refinar: sem nada ele pergunta; com a pasta de uma história, retoma; com um arquivo (história de negócio do PO), pula o negócio e refina o técnico |
 | `trailspec answer <história>` | Registra respostas às perguntas bloqueantes |
 | `trailspec run <história>` | Executa o ciclo completo a partir do `handoff.yaml` |
 | `trailspec memory query` / `index` | Consulta e reindexa a memória |

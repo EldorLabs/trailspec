@@ -83,7 +83,7 @@ trailspec init --plan-dir ../my-product-plan --code-dir . \
 **What `init` installs**
 
 - In the plan: skills `navigator`, `scout`, `surveyor`, `chronicler`, `cartographer`, `pathfinder`; the slash
-  commands `/trailspec-bootstrap` and `/trailspec-refine`; `constitution.md`, `architecture-map.md`,
+  commands `/trailspec-bootstrap`, `/trailspec-refine` and `/trailspec-intake`; `constitution.md`, `architecture-map.md`,
   `memory-bank/`, `stories/`.
 - In the code: skills `trailblazer`, `sentinel`, `warden`, `chronicler`; the `/trailspec-run` command;
   `docs/arch-changelog.md`; `.trailspec/` in `.gitignore`.
@@ -144,18 +144,28 @@ command, `max_retries: 3`). Tasks that touch the same files go in the same phase
 
 ### 4.2.1 Shortcut: the business side arrives ready (PO)
 
-In companies, the business refinement is usually done by the PO, **outside Trailspec**. Hand over their document
-and start straight at the technical side:
+In companies, the business refinement is usually done by the PO, **outside Trailspec**. In that case you hand over
+their document and start straight at technical refinement, skipping `scout`. There are two ways, with the same result:
+
+**Straight in the agent's chat** (opened in the planning repository): paste the story, or point to the file, and say
+something like "let's technically refine this". No command needed.
+
+**With the terminal shortcut**, which opens the agent already in that flow:
 
 ```bash
-trailspec refine po-social-login.md        # creates stories/NNN-.../ with the original in fonte/ and opens the agent
-trailspec refine                           # nothing: the agent asks (or paste the story text in the chat)
+trailspec refine po-social-login.md   # a file with the ready business side: skips it, refines the technical one
+trailspec refine stories/001-login    # a folder of an existing story: resumes where it stopped
+trailspec refine                      # nothing: the agent asks which story, or whether it is a new one
 ```
 
-The agent (the `/trailspec-intake` command) **does not redo the business side**: it stores the PO's text as
-Confirmed Facts in `spec-negocio.md` (referencing `fonte/`), raises Blocking Questions only for what is really
-missing, memorizes it (`memory index`) and goes on, in the same session, to the `surveyor`: `spec-tecnica.md` and
-`handoff.yaml`. After that it is the normal flow (`validate`, `run`). The original stays untouched in `fonte/`.
+`refine` looks at the argument: **file** = ready business side (creates `stories/NNN-.../` and keeps the original in
+`fonte/`); **folder** = existing story (business or technical, depending on its stage); **nothing** = the agent asks.
+
+Either way the agent **does not redo the business side**: it stores the PO's text as Confirmed Facts in
+`spec-negocio.md` (referencing `fonte/`), moves technical details the PO wrote into a notes section for technical
+refinement, raises Blocking Questions only for what really prevents the technical side, runs `memory index` and goes
+on, in the same session, to the `surveyor`: `spec-tecnica.md` and `handoff.yaml`. After that it is the normal flow
+(`validate`, `run`). The original stays untouched in `fonte/`. The slash command underneath is `/trailspec-intake`.
 
 ### 4.3 Execute: in the code repository
 

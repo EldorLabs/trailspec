@@ -40,7 +40,7 @@ O que um driver declara:
 - **Skills:** `skills.dir` e `skills.layout` (`folder` = `<dir>/<nome>/SKILL.md`; `flat` = `<dir>/<nome>.md`).
   Descubra qual o seu CLI realmente carrega: Antigravity e OpenCode só carregam `SKILL.md` em pasta, e um
   arquivo solto é ignorado em silêncio.
-- **Comandos de barra:** `commandsDir` (onde ficam `/trailspec-run`, `/trailspec-bootstrap`, `/trailspec-refine`).
+- **Comandos de barra:** `commandsDir` (onde ficam `/trailspec-run`, `/trailspec-bootstrap`, `/trailspec-refine`, `/trailspec-intake`).
 - **Instruções:** `instructionFiles` (`AGENTS.md`, `CLAUDE.md`…): recebem o bloco do Trailspec entre marcadores,
   sem tocar no resto do arquivo.
 - **Pastas do usuário:** `homeDirs` (as guardas as deixam editáveis) e `discovery` (onde estão os agentes e

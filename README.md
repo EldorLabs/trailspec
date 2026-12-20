@@ -155,7 +155,7 @@ Each role is a Markdown file that any compatible agent can execute.
 |---|---|
 | `trailspec init` | Sets up the Control Plane and the Execution Plane without overwriting what exists |
 | `trailspec status` | Each story's stage, index state and next step (no LLM cost) |
-| `trailspec refine <story>` | Triggers `scout` or `surveyor` depending on the story's artifacts |
+| `trailspec refine [story or file]` | Opens your agent to refine: with nothing it asks; with a story folder it resumes it; with a file (a business story from the PO) it skips the business side and refines the technical one |
 | `trailspec answer <story>` | Records answers to blocking questions |
 | `trailspec run <story>` | Runs the full cycle from `handoff.yaml` |
 | `trailspec memory query` / `index` | Queries and reindexes the memory |

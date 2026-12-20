@@ -83,7 +83,7 @@ trailspec init --plan-dir ../meu-produto-plan --code-dir . \
 **O que o `init` instala**
 
 - No plano: skills `navigator`, `scout`, `surveyor`, `chronicler`, `cartographer`, `pathfinder`; os comandos de
-  barra `/trailspec-bootstrap` e `/trailspec-refine`; `constitution.md`, `architecture-map.md`,
+  barra `/trailspec-bootstrap`, `/trailspec-refine` e `/trailspec-intake`; `constitution.md`, `architecture-map.md`,
   `memory-bank/`, `stories/`.
 - No código: skills `trailblazer`, `sentinel`, `warden`, `chronicler`; o comando `/trailspec-run`;
   `docs/arch-changelog.md`; `.trailspec/` no `.gitignore`.
@@ -144,18 +144,29 @@ segurança, `max_retries: 3`). Tarefas que mexem nos mesmos arquivos ficam na me
 
 ### 4.2.1 Atalho: o negócio já veio pronto (PO)
 
-Em empresas, quem refina o negócio costuma ser o PO, **fora do Trailspec**. Entregue o documento dele e comece
-direto pelo técnico:
+Em empresas, quem refina o negócio costuma ser o PO, **fora do Trailspec**. Nesse caso você entrega o documento
+dele e começa direto pelo refinamento técnico, sem passar pelo `scout`. Há dois jeitos, e dão no mesmo:
+
+**Direto no chat do agente** (aberto no repositório de planejamento): cole a história, ou aponte o arquivo, e diga
+algo como "vamos refinar tecnicamente isso aqui". Não precisa de comando.
+
+**Pelo atalho do terminal**, que abre o agente já nesse fluxo:
 
 ```bash
-trailspec refine po-login-social.md        # cria stories/NNN-.../ com o original em fonte/ e abre o agente
-trailspec refine                           # sem nada: o agente pergunta (ou cole o texto da história no chat)
+trailspec refine po-login-social.md   # arquivo com o negócio pronto: pula o negócio, refina o técnico
+trailspec refine stories/001-login    # pasta de uma história que já existe: retoma de onde parou
+trailspec refine                      # sem nada: o agente pergunta qual história, ou se é uma nova
 ```
 
-O agente (comando `/trailspec-intake`) **não refaz o negócio**: guarda o texto do PO como Fatos Confirmados no
-`spec-negocio.md` (com a referência a `fonte/`), só levanta Perguntas Bloqueantes para o que realmente falta,
-memoriza (`memory index`) e segue, na mesma sessão, para o `surveyor`: `spec-tecnica.md` e `handoff.yaml`.
-Depois é o fluxo normal (`validate`, `run`). O original fica intacto em `fonte/`.
+O `refine` olha o argumento: **arquivo** = negócio pronto (cria `stories/NNN-.../` e guarda o original em
+`fonte/`); **pasta** = história existente (negócio ou técnico, conforme o estágio); **nada** = o agente pergunta.
+
+Nos dois jeitos o agente **não refaz o negócio**: guarda o texto do PO como Fatos Confirmados no
+`spec-negocio.md` (com a referência a `fonte/`), leva detalhes técnicos que o PO escreveu para uma seção de notas
+ao refinamento técnico, só levanta Perguntas Bloqueantes para o que realmente impede o técnico, roda
+`memory index` e segue, na mesma sessão, para o `surveyor`: `spec-tecnica.md` e `handoff.yaml`. Depois é o fluxo
+normal (`validate`, `run`). O original fica intacto em `fonte/`. O comando de barra por baixo é o
+`/trailspec-intake`.
 
 ### 4.3 Executar: no repositório de código
 

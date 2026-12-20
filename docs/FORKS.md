@@ -40,7 +40,7 @@ What a driver declares:
 - **Skills:** `skills.dir` and `skills.layout` (`folder` = `<dir>/<name>/SKILL.md`; `flat` = `<dir>/<name>.md`).
   Find out which one your CLI really loads: Antigravity and OpenCode only load a `SKILL.md` inside a folder, and
   a loose file is silently ignored.
-- **Slash commands:** `commandsDir` (where `/trailspec-run`, `/trailspec-bootstrap`, `/trailspec-refine` live).
+- **Slash commands:** `commandsDir` (where `/trailspec-run`, `/trailspec-bootstrap`, `/trailspec-refine`, `/trailspec-intake` live).
 - **Instructions:** `instructionFiles` (`AGENTS.md`, `CLAUDE.md`…): they receive the Trailspec block between
   markers, leaving the rest of the file alone.
 - **User folders:** `homeDirs` (the guards leave them editable) and `discovery` (where the user's own agents and
