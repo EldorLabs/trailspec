@@ -4,6 +4,7 @@ import * as clack from '@clack/prompts';
 import { isBinaryAvailable, findCustomTool } from '../core/agent-adapter.js';
 import { agyHooksOk, openCodePluginOk } from '../core/agent-hooks.js';
 import { codeRepoEntries } from '../core/code-repos.js';
+import { detectWorkspaceAgents } from '../core/roles.js';
 import { guardPolicy } from '../core/guard.js';
 import { TRAILSPEC_GUARD_HOOK_COMMAND, TRAILSPEC_HOOK_COMMAND, TRAILSPEC_SESSION_HOOK_COMMAND } from '../core/claude-hooks.js';
 import { getMemoryIndexPath, rebuildIndex } from '../core/memory-index.js';
@@ -19,7 +20,7 @@ import { gitignoreState,
   ensureControlPlaneBase,
   instructionFilesForTargets,
   readTrailspecConfig,
-  skillsSourceFor,
+  expectedSkillContent,
 } from '../core/template-installer.js';
 import type { SkillTarget } from '../core/types.js';
 import { executeInit } from './init.js';
@@ -85,6 +86,15 @@ export function runChecks(dir: string): DoctorCheck[] {
     return checks;
   }
   add('config', 'ok', t(`Config válido ({role}).`, { role: config.role }));
+  const routes = Object.entries(config.roles ?? {});
+  if (routes.length > 0) {
+    const known = new Set(detectWorkspaceAgents(dir).map((agent) => agent.name));
+    for (const [role, route] of routes) {
+      const missing = (route.kind === 'subagent' || route.kind === 'skill') && !known.has(route.agent);
+      if (missing) add('roles', 'warn', t('Papel {role} roteado para "{agent}", mas não encontrei esse agente no workspace.', { role, agent: route.agent }));
+      else add('roles', 'ok', t('Papel {role} roteado para {agent}.', { role, agent: route.agent }));
+    }
+  }
   const policy = guardPolicy(config);
   if (!policy.enabled) add('config', 'warn', t('Guarda desligada (guard: false): nada impede o agente de alterar fora do repositório.'));
   else if (policy.allow.length > 0) add('config', 'ok', t('Guarda ativa; caminhos extras permitidos: {list}.', { list: policy.allow.join(', ') }));
@@ -129,7 +139,6 @@ export function runChecks(dir: string): DoctorCheck[] {
 
   // Skills (format + up to date)
   const lang = resolveContentLang(dir);
-  const skillsSrc = skillsSourceFor(lang);
   const skillNames = SKILLS_BY_ROLE[role];
   const problems: string[] = [];
   for (const target of targets) {
@@ -137,7 +146,7 @@ export function runChecks(dir: string): DoctorCheck[] {
       const dest = path.join(dir, expectedSkillFile(target, name));
       if (!fs.existsSync(dest)) {
         problems.push(t('{file} ausente', { file: expectedSkillFile(target, name) }));
-      } else if (fs.readFileSync(dest, 'utf8') !== fs.readFileSync(path.join(skillsSrc, name), 'utf8')) {
+      } else if (fs.readFileSync(dest, 'utf8') !== expectedSkillContent(dir, name, lang)) {
         problems.push(t('{file} desatualizada', { file: expectedSkillFile(target, name) }));
       }
       if (target === 'claude' && fs.existsSync(path.join(dir, TARGET_DIR_MAP.claude, name))) {

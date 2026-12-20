@@ -13,6 +13,8 @@ import { executeAnswer, listBlockingQuestions, readStorySpec } from './commands/
 import { executeClose, type CloseStatus } from './commands/close.js';
 import { executeGuard, type GuardAction } from './commands/guard.js';
 import { executeRepos, type ReposAction } from './commands/repos.js';
+import { executeRoles } from './commands/roles.js';
+import { ROUTABLE_ROLES } from './core/roles.js';
 import { executeUpdate } from './commands/update.js';
 import { checkPhase, finishStory, phaseStatus, startPhase, type PhaseOutcome } from './commands/phase.js';
 import { runMigrateCleanupFlow } from './commands/migrate-cleanup-flow.js';
@@ -487,6 +489,70 @@ export function buildProgram(): Command {
     .command('list')
     .description(t('Mostra a política efetiva da guarda'))
     .action(() => runGuard('list'));
+
+  const rolesCommand = program
+    .command('roles')
+    .description(
+      t('Roteia papéis do Trailspec (scout, surveyor, trailblazer, sentinel, warden, chronicler) para agentes que você já tem e confia; o resto do Trailspec (memória, validação, fases, gates) continua igual.')
+    );
+  const rolesAction = (fn: () => ReturnType<typeof executeRoles>): void => {
+    try {
+      fn();
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exitCode = 1;
+    }
+  };
+  rolesCommand
+    .command('list')
+    .description(t('Mostra quais papéis usam o agente embutido e quais foram roteados'))
+    .action(() =>
+      rolesAction(() => {
+        const result = executeRoles({ action: 'list' });
+        for (const role of ROUTABLE_ROLES) {
+          const route = result.routes[role];
+          console.log(`  ${role.padEnd(12)} ${route ? `→ ${route.agent} (${route.kind ?? 'other'})` : t('embutido')}`);
+        }
+        return result;
+      })
+    );
+  rolesCommand
+    .command('detect')
+    .description(t('Lista os agentes, subagentes e skills que já existem neste workspace e na sua pasta de usuário'))
+    .action(() =>
+      rolesAction(() => {
+        const result = executeRoles({ action: 'detect' });
+        if (result.detected.length === 0) console.log(t('Nenhum agente encontrado.'));
+        for (const agent of result.detected) console.log(`  ${agent.name} (${agent.kind}) — ${agent.source}${agent.description ? `\n      ${agent.description.slice(0, 110)}` : ''}`);
+        return result;
+      })
+    );
+  rolesCommand
+    .command('use')
+    .description(t('Roteia um papel para o seu agente (reescreve a skill do papel como ponte para ele)'))
+    .argument('<papel>', t('scout | surveyor | trailblazer | sentinel | warden | chronicler'))
+    .argument('<agente>', t('Nome do seu agente, skill ou comando'))
+    .option('--kind <tipo>', t('subagent | skill | command | other (padrão: o que foi detectado)'))
+    .action((role: string, agent: string, opts: { kind?: string }) =>
+      rolesAction(() => {
+        const result = executeRoles({ action: 'use', role, agent, ...(opts.kind ? { kind: opts.kind as 'subagent' | 'skill' | 'command' | 'other' } : {}) });
+        console.log(t('{role} → {agent}', { role, agent }));
+        for (const dir of result.applied) console.log(`  ${dir}`);
+        if (result.unknownAgent) console.log(t('Aviso: não encontrei "{agent}" entre os agentes do workspace; confira o nome com `trailspec roles detect`.', { agent }));
+        return result;
+      })
+    );
+  rolesCommand
+    .command('reset')
+    .description(t('Volta um papel para o agente embutido do Trailspec'))
+    .argument('<papel>', t('O papel a restaurar'))
+    .action((role: string) =>
+      rolesAction(() => {
+        const result = executeRoles({ action: 'reset', role });
+        console.log(result.applied.length === 0 ? t('Nada mudou.') : t('{role}: agente embutido restaurado.', { role }));
+        return result;
+      })
+    );
 
   const reposCommand = program
     .command('repos')

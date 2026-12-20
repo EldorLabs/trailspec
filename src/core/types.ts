@@ -182,6 +182,13 @@ export interface AdapterModelConfig {
   needs_judgment?: string;
 }
 
+/** A Trailspec role handed to an agent the user already has (see core/roles.ts). */
+export interface RoleRoute {
+  /** Name of the agent, skill or command as the user's tool knows it. */
+  agent: string;
+  kind?: 'subagent' | 'skill' | 'command' | 'other';
+}
+
 export interface GuardConfig {
   allow?: string[];
 }
@@ -201,6 +208,8 @@ export interface TrailspecConfig {
    * (globs allowed, relative to the repository) the agent may change besides the repository itself.
    */
   guard?: boolean | GuardConfig;
+  /** Roles (scout, surveyor, trailblazer, sentinel, warden, chronicler) routed to the user's own agents. */
+  roles?: Record<string, RoleRoute>;
   /** Tools chosen at init; only their skills/instruction files are generated. */
   targets?: SkillTarget[];
   /** CLIs outside the built-in set, registered at init. */

@@ -8,6 +8,7 @@ import { ensureClaudeHooks } from './claude-hooks.js';
 import type { AdapterName, CustomTool, PlaneRole, SkillTarget, TrailspecConfig } from './types.js';
 import { t } from './i18n.js';
 import { pick, resolveContentLang, type ContentLang } from './content-lang.js';
+import { bridgeSkill, isRoutableRole } from './roles.js';
 
 // ---------------------------------------------------------------------------
 // Instruction file content per tool
@@ -200,7 +201,7 @@ export function installCustomTools(
     const destDir = path.join(repoDir, tool.skills_dir);
     fs.mkdirSync(destDir, { recursive: true });
     for (const fileName of SKILLS_BY_ROLE[role]) {
-      fs.copyFileSync(path.join(skillsSourceDir, fileName), path.join(destDir, fileName));
+      fs.writeFileSync(path.join(destDir, fileName), expectedSkillContent(repoDir, fileName, resolveContentLang(repoDir)), 'utf8');
     }
     actions[tool.skills_dir] = 'installed';
     if (role === 'control-plane' || instructionBlock) {
@@ -238,19 +239,31 @@ export function installSkillsForRole(
         const skillDir = path.join(destDir, skillName);
         fs.mkdirSync(skillDir, { recursive: true });
         const dest = path.join(skillDir, 'SKILL.md');
-        fs.copyFileSync(src, dest);
+        fs.writeFileSync(dest, expectedSkillContent(targetRepo, fileName, lang), 'utf8');
         installedPaths.push(dest);
         // Drop the stale flat copy this tool used to write (same Trailspec skill only).
         fs.rmSync(path.join(destDir, fileName), { force: true });
         continue;
       }
       const dest = path.join(destDir, fileName);
-      fs.copyFileSync(src, dest);
+      fs.writeFileSync(dest, expectedSkillContent(targetRepo, fileName, lang), 'utf8');
       installedPaths.push(dest);
     }
   }
 
   return installedPaths;
+}
+
+/**
+ * What a skill file must contain in `repoDir`: the built-in template, or the bridge to the user's
+ * own agent when the role is routed in `.trailspec/config.yaml` (`roles`).
+ */
+export function expectedSkillContent(repoDir: string, fileName: string, lang: ContentLang): string {
+  const source = fs.readFileSync(path.join(skillsSourceFor(lang), fileName), 'utf8');
+  const name = fileName.replace(/\.md$/, '');
+  const route = readTrailspecConfig(repoDir)?.roles?.[name];
+  if (!route || !isRoutableRole(name) || typeof route.agent !== 'string' || route.agent.trim() === '') return source;
+  return bridgeSkill(name, route, source, lang);
 }
 
 /** Folder with the skill files of a content language (`templates/skills/<en|pt-BR>`). */
@@ -546,6 +559,7 @@ export function ensureControlPlaneBase(
     role: 'control-plane',
     content_language: lang,
     ...(existingConfig?.guard !== undefined ? { guard: existingConfig.guard } : {}),
+    ...(existingConfig?.roles ? { roles: existingConfig.roles } : {}),
     ...(effectiveCodeRepo ? { code_repo: effectiveCodeRepo } : {}),
     ...(existingConfig?.code_repos?.length ? { code_repos: existingConfig.code_repos } : {}),
     ...(effectiveAdapter ? { default_adapter: effectiveAdapter } : {}),

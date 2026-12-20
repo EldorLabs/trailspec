@@ -354,12 +354,14 @@ function initPlane(options: InitOptions): InitResult {
   );
   fileActions['docs/arch-changelog.md'] = changelogCreated ? 'created' : 'preserved';
 
-  const priorGuard = readTrailspecConfig(targetDir)?.guard;
+  const priorConfig = readTrailspecConfig(targetDir);
+  const priorGuard = priorConfig?.guard;
   const config: TrailspecConfig = {
     version: '1.0',
     role: 'execution-plane',
     content_language: lang,
     ...(priorGuard !== undefined ? { guard: priorGuard } : {}),
+    ...(priorConfig?.roles ? { roles: priorConfig.roles } : {}),
     targets,
     ...(options.customTools?.length ? { custom_tools: options.customTools } : {}),
     ...(options.planRepo ? { plan_repo: path.resolve(options.planRepo) } : {}),
