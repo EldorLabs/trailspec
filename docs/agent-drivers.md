@@ -17,7 +17,8 @@ If something only works for Claude Code, that is a bug in the driver layer: fix 
 | `homeDirs` | The CLI's own folders under `~` that the guards leave editable |
 | `discovery` | Where the user's own agents and skills live (for `roles detect`) |
 | `ownedFiles` | Files the hooks write (so `update` reports changes) |
-| `adapters`, `executor` | Headless executors (legacy `trailspec run`) |
+| `launch` | How `trailspec run\|bootstrap\|refine` open the CLI's own interactive session with the first prompt typed (`command`, `args`, `promptFlag`, `modelFlag`, `slashCommands`) |
+| `adapters`, `executor` | Headless executors still used by `migrate-plan` (the only command that calls a model for you) |
 | `hooks` | Guard and context wiring (optional, needs code) |
 
 ## Option 1: YAML only (no hooks)
@@ -33,7 +34,10 @@ commands_dir: .acme/commands                    # default <root>/commands
 instruction_files: [AGENTS.md]                  # default
 home_dirs: [.acme]                              # default: first segment of skills.dir
 discovery: { agents: [.acme/agents], skills: [.acme/skills] }
+launch: { command: acme, args: [], prompt_flag: -i, model_flag: --model, slash_commands: true }
 ```
+
+With `launch`, `trailspec run <story>` opens `acme -i="/trailspec-run <story>"` in the code repository (and `bootstrap`/`refine` in the plan). Without a launch, the CLI still gets skills and commands; set `slash_commands: false` when it does not expand `/commands` typed as the first prompt (a plain sentence pointing to the command file is sent instead).
 
 Then `trailspec init --targets acme` installs skills, commands and the instruction block, and
 `doctor`/`update` keep them current. Repository drivers win over user ones, user ones over built-ins.

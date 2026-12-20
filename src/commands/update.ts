@@ -82,7 +82,7 @@ function snapshot(dir: string): Map<string, string> {
   const targets = config?.targets ?? [];
   for (const driver of driversFor(targets, dir)) {
     walk(driver.skills.dir);
-    if (config?.role === 'execution-plane') walk(driver.commandsDir);
+    walk(driver.commandsDir);
   }
   for (const tool of config?.custom_tools ?? []) walk(tool.skills_dir);
   const instructionFiles = new Set(instructionFilesForTargets(targets, dir));

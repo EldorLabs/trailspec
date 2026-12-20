@@ -81,6 +81,23 @@ export interface DriverExecutor {
   hint: string;
 }
 
+/**
+ * How `trailspec run|bootstrap|refine` opens this CLI's own interactive session with the first
+ * prompt already typed. Trailspec never calls a model itself: it is only a shortcut.
+ */
+export interface DriverLaunch {
+  /** Executable (looked up on PATH). */
+  command: string;
+  /** Fixed arguments placed before the prompt. */
+  args: string[];
+  /** Flag that carries the prompt (`-i`), written as `flag=prompt`; omit when the prompt is positional. */
+  promptFlag?: string;
+  /** Flag that selects the model (e.g. `--model`). */
+  modelFlag?: string;
+  /** `false` when the CLI does not expand `/commands` typed as the first prompt: a plain sentence is sent instead. */
+  slashCommands?: boolean;
+}
+
 export interface AgentDriver {
   /** Target id stored in `.trailspec/config.yaml` (`targets`). */
   id: string;
@@ -111,6 +128,8 @@ export interface AgentDriver {
   executor?(hasBinary: (binary: string) => boolean): DriverExecutor | undefined;
   /** Adapter names (`default_adapter`) that belong to this CLI. */
   adapters: string[];
+  /** Opens the interactive session with an initial prompt (the `run` / `bootstrap` / `refine` shortcuts). */
+  launch?: DriverLaunch;
   hooks?: DriverHooks;
 }
 
@@ -133,6 +152,7 @@ const claudeDriver: AgentDriver = {
   discovery: { agents: ['.claude/agents'], skills: ['.claude/skills'] },
   ownedFiles: ['.claude/settings.json'],
   adapters: ['claude'],
+  launch: { command: 'claude', args: [], modelFlag: '--model' },
   executor: () => ({ adapter: 'claude', label: 'Claude Code (claude)', hint: 'executa via CLI claude -p' }),
   hooks: {
     flag: 'claude',
@@ -168,6 +188,7 @@ const antigravityDriver: AgentDriver = {
   discovery: { agents: [], skills: ['.agent/skills', '.agents/skills'] },
   ownedFiles: [posix(AGY_HOOKS_FILE)],
   adapters: ['agy', 'gemini', 'ide-manual'],
+  launch: { command: 'agy', args: [], promptFlag: '--prompt-interactive', modelFlag: '--model' },
   executor: (hasBinary) =>
     hasBinary('agy')
       ? { adapter: 'agy', label: 'Antigravity CLI (agy)', hint: 'executa via CLI agy -p' }
@@ -203,6 +224,7 @@ const opencodeDriver: AgentDriver = {
   discovery: { agents: ['.opencode/agents', '.opencode/agent'], skills: ['.opencode/skills'] },
   ownedFiles: [posix(OPENCODE_PLUGIN_FILE)],
   adapters: ['opencode'],
+  launch: { command: 'opencode', args: [], promptFlag: '--prompt', modelFlag: '--model' },
   executor: () => ({ adapter: 'opencode', label: 'OpenCode (opencode)', hint: 'executa via CLI opencode run' }),
   hooks: {
     flag: 'opencode',
@@ -238,7 +260,7 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter(isString)
  *   instruction_files: [AGENTS.md]
  *   home_dirs: [.acme]
  *   discovery: { agents: [.acme/agents], skills: [.acme/skills] }
- *   headless: { command: acme, args: [-p], model_flag: --model }
+ *   launch: { command: acme, args: [], prompt_flag: -i, model_flag: --model, slash_commands: true }
  *
  * Declarative drivers have no hooks: the guard and the context injection need code
  * (`registerAgentDriver` with `hooks`), because each CLI has its own hook protocol.
@@ -256,8 +278,8 @@ export function driverFromYaml(data: unknown, source = 'driver'): AgentDriver {
   const skillsDir = skills.dir.trim().replace(/\\/g, '/').replace(/\/+$/, '');
   const rootDir = skillsDir.split('/')[0] || `.${id}`;
   const discovery = (doc.discovery && typeof doc.discovery === 'object' ? doc.discovery : {}) as Record<string, unknown>;
-  const headless = (doc.headless && typeof doc.headless === 'object' ? doc.headless : undefined) as Record<string, unknown> | undefined;
-  const command = headless && isString(headless.command) ? headless.command.trim() : undefined;
+  const launchDoc = (doc.launch && typeof doc.launch === 'object' ? doc.launch : undefined) as Record<string, unknown> | undefined;
+  const command = launchDoc && isString(launchDoc.command) ? launchDoc.command.trim() : undefined;
   const binaries = strings(doc.binaries);
   return {
     id,
@@ -271,7 +293,18 @@ export function driverFromYaml(data: unknown, source = 'driver'): AgentDriver {
     homeDirs: strings(doc.home_dirs).length > 0 ? strings(doc.home_dirs) : [rootDir],
     discovery: { agents: strings(discovery.agents), skills: strings(discovery.skills).length > 0 ? strings(discovery.skills) : [skillsDir] },
     ownedFiles: [],
-    adapters: command ? [`custom:${id}`] : [],
+    adapters: [],
+    ...(command
+      ? {
+          launch: {
+            command,
+            args: strings(launchDoc!.args),
+            ...(isString(launchDoc!.prompt_flag) ? { promptFlag: launchDoc!.prompt_flag.trim() } : {}),
+            ...(isString(launchDoc!.model_flag) ? { modelFlag: launchDoc!.model_flag.trim() } : {}),
+            ...(launchDoc!.slash_commands === false ? { slashCommands: false } : {}),
+          },
+        }
+      : {}),
   };
 }
 

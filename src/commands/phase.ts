@@ -100,7 +100,7 @@ function locateFromLedger(ledger: ExecutionLedger): Located {
 }
 
 /** Nearest `.trailspec/config.yaml` from `start` upwards (a project folder inside a wildcard root has none of its own). */
-function nearestConfig(start: string): { dir: string; config: NonNullable<ReturnType<typeof readTrailspecConfig>> } | undefined {
+export function nearestConfig(start: string): { dir: string; config: NonNullable<ReturnType<typeof readTrailspecConfig>> } | undefined {
   let current = path.resolve(start);
   for (let i = 0; i < 8; i++) {
     const config = readTrailspecConfig(current);
@@ -112,7 +112,7 @@ function nearestConfig(start: string): { dir: string; config: NonNullable<Return
   return undefined;
 }
 
-function locateFromStory(storyPath: string, cwd: string, repoName?: string): Located {
+export function locateFromStory(storyPath: string, cwd: string, repoName?: string): Located {
   const near = nearestConfig(cwd);
   const config = near?.config;
   const planCandidates = [config?.role === 'control-plane' ? near!.dir : config?.plan_repo, cwd].filter((p): p is string => Boolean(p));

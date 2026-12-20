@@ -20,8 +20,7 @@ import { executeUpdate } from './commands/update.js';
 import { checkPhase, finishStory, phaseStatus, startPhase, type PhaseOutcome } from './commands/phase.js';
 import { runMigrateCleanupFlow } from './commands/migrate-cleanup-flow.js';
 import { executeDoctor } from './commands/doctor.js';
-import { executeRefine } from './commands/refine.js';
-import { executeBootstrap } from './commands/bootstrap.js';
+import { executeLaunch, type LaunchKind } from './commands/launch.js';
 import {
   executeClackInit,
   executeDualInit,
@@ -39,7 +38,6 @@ import {
   executeMigratePlan,
   executeMigrateRollback,
 } from './commands/migrate-plan.js';
-import { executeRun } from './commands/run.js';
 import { executePlanStatus, executeStatus } from './commands/status.js';
 import { executeValidate } from './commands/validate.js';
 import { readTrailspecConfig } from './core/template-installer.js';
@@ -51,6 +49,32 @@ import { VERSION } from './core/version.js';
 import { colorLevel, logoBlock } from './core/brand.js';
 
 /** `--role-agent scout=meu-refinador` (repeatable) → roles handed to the user's own agents. */
+interface LaunchCliOptions {
+  planRepo?: string;
+  agent?: string;
+  model?: string;
+  repo?: string;
+  dryRun?: boolean;
+}
+
+/** `trailspec run|bootstrap|refine`: opens the agent's own session with the slash command typed. */
+async function launchShortcut(kind: LaunchKind, storyPath: string | undefined, opts: LaunchCliOptions): Promise<void> {
+  const result = await executeLaunch({
+    kind,
+    ...(storyPath ? { storyPath } : {}),
+    ...(opts.planRepo ? { planRepo: opts.planRepo } : {}),
+    ...(opts.agent ? { agent: opts.agent } : {}),
+    ...(opts.model ? { model: opts.model } : {}),
+    ...(opts.repo ? { repo: opts.repo } : {}),
+    ...(opts.dryRun ? { dryRun: true } : {}),
+  });
+  if (!result.launched) {
+    console.log(t('[trailspec {kind}] Abriria {label} em {cwd}:\n  {command} {args}', { kind, label: result.plan.driver.label, cwd: result.plan.cwd, command: result.plan.command, args: result.plan.args.map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(' ') }));
+    return;
+  }
+  process.exitCode = result.exitCode;
+}
+
 function parseRoleAgentOptions(raw?: string[]): Record<string, RoleRoute> | undefined {
   if (!raw || raw.length === 0) return undefined;
   const roles: Record<string, RoleRoute> = {};
@@ -128,7 +152,7 @@ export function buildProgram(): Command {
     .option('--adapter <adapter>', t('Adaptador CLI padrão: agy | claude | opencode'))
     .option('--targets <list>', t('Alvos de skills separados por vírgula: agent,claude,opencode'))
     .option('--role-agent <papel=agente>', t('Usa um agente seu no lugar do padrão para um papel (repetível), ex: scout=meu-refinador'), (value: string, previous: string[] = []) => [...previous, value])
-    .option('--bootstrap', 'Executa trailspec bootstrap ao final do setup dual')
+    .option('--bootstrap', 'Abre a sessão do agente com /trailspec-bootstrap ao final do setup dual')
     .action(async (opts: {
       role?: string;
       planRepo?: string;
@@ -214,15 +238,7 @@ export function buildProgram(): Command {
         const codeNotice = executionPlaneNotice(dual.codeResult);
         if (codeNotice) console.log(`\n${codeNotice}`);
         if (opts.bootstrap) {
-          const boot = await executeBootstrap({
-            codeRepo: dual.codeResult.targetDir,
-            planRepo: dual.planResult.targetDir,
-            ...(adapter ? { adapter } : {}),
-            ...(isVerboseEnabled() ? { verbose: true } : {}),
-          });
-          console.log(
-            `[trailspec bootstrap] Gerados:\n- ${boot.constitutionPath}\n- ${boot.architectureMapPath}`
-          );
+          await launchShortcut('bootstrap', undefined, { planRepo: dual.planResult.targetDir, ...(adapter ? { agent: adapter } : {}) });
         }
         return;
       }
@@ -247,27 +263,13 @@ export function buildProgram(): Command {
   program
     .command('bootstrap')
     .description(
-      t('Executa o Cartographer em modo read-only para mapear um repositório existente e gerar constitution.md + architecture-map.md.')
+      t('Abre a sessão do seu agente (ex.: Claude Code) com /trailspec-bootstrap já pedido, para mapear o código existente.')
     )
-    .option('--code-repo <path>', t('Caminho do repositório Execution Plane (padrão: diretório atual)'))
     .option('--plan-repo <path>', t('Caminho do repositório Control Plane'))
-    .option('--adapter <adapter>', 'Adaptador CLI: agy | claude | opencode')
-    .option('--model <model>', 'Modelo a usar (sobrescreve .trailspec/config.yaml)')
-    .action(async (opts: { codeRepo?: string; planRepo?: string; adapter?: string; model?: string }) => {
-      const result = await executeBootstrap({
-        ...(opts.codeRepo ? { codeRepo: opts.codeRepo } : {}),
-        ...(opts.planRepo ? { planRepo: opts.planRepo } : {}),
-        ...(opts.adapter ? { adapter: opts.adapter } : {}),
-        ...(opts.model ? { model: opts.model } : {}),
-        ...(isVerboseEnabled() ? { verbose: true } : {}),
-      });
-      console.log(
-        t(`[trailspec bootstrap] Concluído via {adapter}. Gerados:\n- {constitutionPath}\n- {architectureMapPath}`, { adapter: result.adapter, constitutionPath: result.constitutionPath, architectureMapPath: result.architectureMapPath })
-      );
-      if (result.logPath) {
-        console.log(`[trailspec bootstrap] Log completo salvo em: ${result.logPath}`);
-      }
-    });
+    .option('--agent <id>', t('Agente a abrir (claude, agent/agy, opencode ou um driver seu); padrão: o do config'))
+    .option('--model <model>', t('Modelo a usar na sessão'))
+    .option('--dry-run', t('Só mostra o que seria aberto'))
+    .action(async (opts: LaunchCliOptions) => launchShortcut('bootstrap', undefined, opts));
 
   program
     .command('hook', { hidden: true })
@@ -666,24 +668,13 @@ export function buildProgram(): Command {
 
   program
     .command('refine')
-    .description(
-      t('Aciona automaticamente scout ou surveyor conforme os artefatos da história.')
-    )
+    .description(t('Abre a sessão do seu agente com /trailspec-refine já pedido (scout ou surveyor conforme a história).'))
     .argument('<story-path>', t('Pasta da história (ex: stories/001-checkout)'))
     .option('--plan-repo <path>', t('Caminho do repositório Control Plane'))
-    .option('--adapter <adapter>', 'Adaptador CLI: agy | claude | opencode | ide-manual')
-    .option('--model <model>', 'Modelo a usar (sobrescreve .trailspec/config.yaml)')
-    .action(async (storyPath: string, opts: { planRepo?: string; adapter?: string; model?: string }) => {
-      const result = await executeRefine({
-        storyPath,
-        ...(opts.planRepo ? { planRepo: opts.planRepo } : {}),
-        ...(opts.adapter ? { adapter: opts.adapter } : {}),
-        ...(opts.model ? { model: opts.model } : {}),
-        ...(isVerboseEnabled() ? { verbose: true } : {}),
-      });
-      console.log(`[trailspec refine] ${result.message}`);
-      if (result.logPath) console.log(`[trailspec refine] Log completo salvo em: ${result.logPath}`);
-    });
+    .option('--agent <id>', t('Agente a abrir (claude, agent/agy, opencode ou um driver seu); padrão: o do config'))
+    .option('--model <model>', t('Modelo a usar na sessão'))
+    .option('--dry-run', t('Só mostra o que seria aberto'))
+    .action(async (storyPath: string, opts: LaunchCliOptions) => launchShortcut('refine', storyPath, opts));
 
   program
     .command('migrate-plan')
@@ -788,24 +779,13 @@ export function buildProgram(): Command {
 
   program
     .command('run')
-    .description(t('Executa o ciclo completo determinístico de uma história a partir do handoff.yaml.'))
+    .description(t('Abre a sessão do seu agente (ex.: Claude Code) no repositório de código com /trailspec-run <história> já pedido.'))
     .argument('<story-path>', t('Caminho da pasta da história ou do arquivo handoff.yaml'))
-    .option('--adapter <adapter>', 'Adaptador CLI: agy | claude | opencode')
-    .option('--model <model>', 'Modelo a usar (sobrescreve .trailspec/config.yaml)')
-    .action(async (storyPath: string, opts: { adapter?: string; model?: string }) => {
-      const result = await executeRun({
-        storyPath,
-        ...(opts.adapter ? { adapter: opts.adapter } : {}),
-        ...(opts.model ? { model: opts.model } : {}),
-        ...(isVerboseEnabled() ? { verbose: true } : {}),
-      });
-      console.log(
-        t(`[trailspec run] História "{storyId}" concluída na branch "{featureBranch}".`, { storyId: result.storyId, featureBranch: result.featureBranch })
-      );
-      if (result.resultYamlPath) {
-        console.log(`[trailspec run] Result gravado em: ${result.resultYamlPath}`);
-      }
-    });
+    .option('--agent <id>', t('Agente a abrir (claude, agent/agy, opencode ou um driver seu); padrão: o do config'))
+    .option('--model <model>', t('Modelo a usar na sessão'))
+    .option('--repo <nome>', t('História com vários repositórios: qual deles abrir'))
+    .option('--dry-run', t('Só mostra o que seria aberto'))
+    .action(async (storyPath: string, opts: LaunchCliOptions) => launchShortcut('run', storyPath, opts));
 
   program
     .command('status')

@@ -21,7 +21,7 @@ import {
   writeTrailspecConfig,
 } from '../core/template-installer.js';
 import type { AdapterName, CustomTool, PlaneRole, RoleRoute, SkillTarget, TrailspecConfig } from '../core/types.js';
-import { executeBootstrap, type BootstrapOptions, type BootstrapResult } from './bootstrap.js';
+import { executeLaunch } from './launch.js';
 import {
   detectLegacyPlanFiles,
   executeMigratePlan,
@@ -123,14 +123,12 @@ export interface InteractiveInitOptions {
   adapter?: AdapterName;
   stdin?: NodeJS.ReadableStream;
   stdout?: NodeJS.WritableStream;
-  runBootstrap?: (opts: BootstrapOptions) => Promise<BootstrapResult>;
   runMigratePlan?: (opts: MigratePlanOptions) => Promise<MigratePlanResult>;
 }
 
 export interface InteractiveInitResult {
   mode: InteractiveSetupMode;
   dualResult: DualInitResult;
-  bootstrapResult?: BootstrapResult;
   migratePlanResult?: MigratePlanResult;
 }
 
@@ -653,49 +651,7 @@ export async function executeInteractiveInit(
       writeLine(stdout, `  Control Plane:   ${dualResult.planResult.targetDir}`);
       writeLine(stdout, `  Execution Plane: ${dualResult.codeResult.targetDir}`);
 
-      const runBootAnswer = await prompt.ask(
-        t('Deseja executar `trailspec bootstrap` agora para mapear o código existente? [s/N]: ')
-      );
-      const wantsBootstrap = ['s', 'sim', 'y', 'yes'].includes(
-        runBootAnswer.trim().toLowerCase()
-      );
-
-      if (wantsBootstrap) {
-        let adapterChoice = options.adapter;
-        if (!adapterChoice) {
-          const rawAdapter = await prompt.ask(
-            t('Adaptador CLI para o Cartographer [agy/claude/opencode/ide-manual] (padrão: agy): ')
-          );
-          const candidate = (rawAdapter.trim().toLowerCase() || 'agy') as AdapterName;
-          if (
-            candidate !== 'gemini' &&
-            candidate !== 'agy' &&
-            candidate !== 'claude' &&
-            candidate !== 'opencode' &&
-            candidate !== 'ide-manual'
-          ) {
-            throw new Error(t(`Adaptador inválido: "{candidate}".`, { candidate: candidate }));
-          }
-          adapterChoice = candidate;
-        }
-        const bootstrapFn = options.runBootstrap ?? executeBootstrap;
-        const bootstrapResult = await bootstrapFn({
-          codeRepo: codeDir,
-          planRepo: planDir,
-          adapter: adapterChoice,
-        });
-        if (bootstrapResult.ideHandoff) {
-          writeLine(
-            stdout,
-            `[trailspec bootstrap] Modo Antigravity IDE: tarefa preparada em ${bootstrapResult.bootstrapTaskPath ?? path.join(codeDir, '.trailspec', 'bootstrap-task.md')}.`
-          );
-        }
-        writeLine(
-          stdout,
-          `[trailspec bootstrap] Gerados ${bootstrapResult.constitutionPath} e ${bootstrapResult.architectureMapPath}.`
-        );
-        return { mode, dualResult, bootstrapResult };
-      }
+      writeLine(stdout, t('Para mapear o código existente, rode `trailspec bootstrap`: ele abre a sessão do seu agente com o comando /trailspec-bootstrap.'));
 
       return { mode, dualResult };
     }
@@ -1374,46 +1330,18 @@ export async function executeClackInit(options: {
   // -------------------------------------------------------------------------
   // 6. Bootstrap offer (whenever Execution Plane already contains code)
   // -------------------------------------------------------------------------
+  let openBootstrap = false;
   if (mode === 'brownfield' || dualResult.brownfieldDetected) {
     const wantsBootstrap = await clack.confirm({
-      message: t('Deseja executar `trailspec bootstrap` agora para mapear o código existente?'),
+      message: t('Abrir a sessão do seu agente agora para mapear o código existente (/trailspec-bootstrap)?'),
       initialValue: false,
     });
     if (isCancelled(wantsBootstrap)) {
       clack.cancel(t('Operação cancelada.'));
       process.exit(0);
     }
-
-    if (wantsBootstrap) {
-      const bootSpinner = clack.spinner();
-      bootSpinner.start('Executando trailspec bootstrap (Cartographer)…');
-      try {
-        const boot = await executeBootstrap({
-          codeRepo: codeDir,
-          planRepo: planDir,
-          adapter: primaryAdapter ?? 'agy',
-        });
-        bootSpinner.stop(t('Bootstrap concluído.'));
-        if (boot.ideHandoff) {
-          clack.note(
-            t(`CLI "{v}" não encontrado no terminal.\n`, { v: primaryAdapter ?? 'agy' }) +
-            `Modo Antigravity IDE ativado!\n` +
-            t(`Arquivo de tarefa gerado: {v}\n\n`, { v: boot.bootstrapTaskPath ?? path.join(codeDir, '.trailspec', 'bootstrap-task.md') }) +
-            t(`Execute a skill Cartographer diretamente no chat do Antigravity IDE para mapear o sistema.`),
-            'Modo Antigravity IDE'
-          );
-        } else {
-          clack.note(
-            `constitution.md → ${boot.constitutionPath}\narchitecture-map.md → ${boot.architectureMapPath}`,
-            t('Arquivos gerados')
-          );
-        }
-      } catch (err) {
-        bootSpinner.stop(t('Erro no bootstrap.'));
-        clack.log.warn(t(`Bootstrap falhou: {v}`, { v: err instanceof Error ? err.message : String(err) }));
-        clack.log.info(t('Você pode executar `trailspec bootstrap` manualmente depois.'));
-      }
-    }
+    openBootstrap = wantsBootstrap === true;
+    if (!openBootstrap) clack.log.info(t('Quando quiser, rode `trailspec bootstrap`: ele abre a sessão do seu agente com o mapeamento já pedido.'));
   }
 
   // -------------------------------------------------------------------------
@@ -1425,6 +1353,15 @@ export async function executeClackInit(options: {
   }
 
   clack.outro(t('Trailspec pronto! Próximo passo: crie sua primeira história em stories/.'));
+
+  // The session of the person's own agent opens last, once the setup screen is closed.
+  if (openBootstrap) {
+    try {
+      await executeLaunch({ kind: 'bootstrap', planRepo: planDir });
+    } catch (err) {
+      clack.log.warn(err instanceof Error ? err.message : String(err));
+    }
+  }
 }
 
 /**

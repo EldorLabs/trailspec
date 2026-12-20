@@ -12,7 +12,7 @@ import { gitignoreState,
   SKILLS_BY_ROLE,
   TRAILSPEC_MARKER_END,
   TRAILSPEC_MARKER_START,
-  EXECUTION_COMMANDS,
+  commandsForRole,
   commandsSourceFor,
   ensureControlPlaneBase,
   instructionFilesForTargets,
@@ -159,12 +159,12 @@ export function runChecks(dir: string): DoctorCheck[] {
   if (problems.length === 0) add('skills', 'ok', t('Skills instaladas e atualizadas ({count} por ferramenta).', { count: skillNames.length }));
   else add('skills', 'warn', t('Skills: {list}{more}.', { list: problems.slice(0, 4).join('; '), more: problems.length > 4 ? ` … (+${problems.length - 4})` : '' }), true);
 
-  // Slash commands (/trailspec-run) and the workspace guard of the Execution Plane
-  if (role === 'execution-plane') {
-    addHookChecks();
+  // Slash commands (/trailspec-run, /trailspec-bootstrap, /trailspec-refine) and, in the Execution Plane, the workspace guard
+  {
+    if (role === 'execution-plane') addHookChecks();
     const stale: string[] = [];
     for (const driver of drivers) {
-      for (const name of EXECUTION_COMMANDS) {
+      for (const name of commandsForRole(role)) {
         const rel = path.join(driver.commandsDir, name);
         const dest = path.join(dir, rel);
         const source = path.join(commandsSourceFor(lang), name);
@@ -172,7 +172,7 @@ export function runChecks(dir: string): DoctorCheck[] {
         else if (fs.readFileSync(dest, 'utf8') !== fs.readFileSync(source, 'utf8')) stale.push(t('{file} desatualizada', { file: rel }));
       }
     }
-    if (stale.length === 0) add('commands', 'ok', t('Comandos de barra instalados e atualizados (/trailspec-run).'));
+    if (stale.length === 0) add('commands', 'ok', t('Comandos de barra instalados e atualizados ({names}).', { names: commandsForRole(role).map((n) => `/${n.replace(/\.md$/, '')}`).join(', ') }));
     else add('commands', 'warn', t('Comandos de barra: {list}.', { list: stale.join('; ') }), true);
   }
 

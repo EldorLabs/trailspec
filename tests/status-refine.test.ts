@@ -4,7 +4,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { executeInit } from '../src/commands/init.js';
-import { executeRefine } from '../src/commands/refine.js';
 import { executePlanStatus } from '../src/commands/status.js';
 import type { AgentExecutionResult, AgentExecutor } from '../src/core/agent-adapter.js';
 import { rebuildIndex } from '../src/core/memory-index.js';
@@ -92,55 +91,7 @@ describe('trailspec status', () => {
   });
 });
 
-describe('trailspec refine', () => {
-  it('sem spec-negocio.md aciona scout', async () => {
-    const plan = buildPlan();
-    const roles: string[] = [];
-    const result = await executeRefine({
-      storyPath: 'stories/001-sem-spec',
-      planRepo: plan,
-      adapter: 'claude',
-      executor: writerExecutor({ 'stories/001-sem-spec/spec-negocio.md': '# S\n' }, roles),
-    });
-    assert.deepEqual(roles, ['scout']);
-    assert.equal(result.skill, 'scout');
-    assert.equal(result.after.stage, 'needs-technical-spec');
-  });
-
-  it('com spec-negocio.md e sem handoff.yaml aciona surveyor e termina pronta para run', async () => {
-    const plan = buildPlan();
-    const roles: string[] = [];
-    const result = await executeRefine({
-      storyPath: '002-so-negocio',
-      planRepo: plan,
-      adapter: 'claude',
-      executor: writerExecutor(
-        {
-          'stories/002-so-negocio/spec-tecnica.md': '# tec\n',
-          'stories/002-so-negocio/handoff.yaml': 'version: "1.0"\n',
-        },
-        roles
-      ),
-    });
-    assert.deepEqual(roles, ['surveyor']);
-    assert.equal(result.readyToRun, true);
-    assert.ok(result.message.includes('trailspec run'));
-  });
-
-  it('com handoff.yaml pronto não chama agente e aponta trailspec run', async () => {
-    const plan = buildPlan();
-    const roles: string[] = [];
-    const result = await executeRefine({
-      storyPath: 'stories/003-pronta',
-      planRepo: plan,
-      adapter: 'claude',
-      executor: writerExecutor({}, roles),
-    });
-    assert.deepEqual(roles, []);
-    assert.equal(result.readyToRun, true);
-    assert.ok(result.message.includes('trailspec run stories/003-pronta'));
-  });
-
+describe('instruções do Control Plane', () => {
   it('os arquivos de instrução do Control Plane trazem o roteamento automático', () => {
     const plan = buildPlan();
     const claude = fs.readFileSync(path.join(plan, 'CLAUDE.md'), 'utf8');

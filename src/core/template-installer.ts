@@ -248,14 +248,21 @@ export function expectedSkillContent(repoDir: string, fileName: string, lang: Co
 /** Folder with the skill files of a content language (`templates/skills/<en|pt-BR>`). */
 /** Where each tool looks for slash commands / workflows. */
 export const EXECUTION_COMMANDS = ['trailspec-run.md'] as const;
+export const PLANNING_COMMANDS = ['trailspec-bootstrap.md', 'trailspec-refine.md'] as const;
+
+/** Slash commands installed in each plane. */
+export function commandsForRole(role: PlaneRole): readonly string[] {
+  return role === 'execution-plane' ? EXECUTION_COMMANDS : PLANNING_COMMANDS;
+}
 
 export function commandsSourceFor(lang: ContentLang): string {
   return path.join(resolveTemplatesDir(), 'commands', lang);
 }
 
 /**
- * Slash commands (`/trailspec-run`) for the Execution Plane: they turn the person's own agent
- * session into the executor. Same file for every tool; only the folder differs.
+ * Slash commands that turn the person's own agent session into the worker: `/trailspec-run` in the
+ * Execution Plane, `/trailspec-bootstrap` and `/trailspec-refine` in the Control Plane. Same file for
+ * every tool; only the folder differs (the driver's `commandsDir`).
  */
 export function installCommandsForRole(
   targetRepo: string,
@@ -263,12 +270,11 @@ export function installCommandsForRole(
   targets: SkillTarget[],
   lang: ContentLang = resolveContentLang(targetRepo)
 ): string[] {
-  if (role !== 'execution-plane') return [];
   const installed: string[] = [];
   for (const driver of driversFor(targets, targetRepo)) {
     const destDir = path.join(targetRepo, driver.commandsDir);
     fs.mkdirSync(destDir, { recursive: true });
-    for (const name of EXECUTION_COMMANDS) {
+    for (const name of commandsForRole(role)) {
       const dest = path.join(destDir, name);
       fs.copyFileSync(path.join(commandsSourceFor(lang), name), dest);
       installed.push(dest);
@@ -552,6 +558,7 @@ export function ensureControlPlaneBase(
   fileActions['.trailspec/config.yaml'] = 'written';
 
   const installedSkills = installSkillsForRole(resolvedDir, 'control-plane', targets, lang);
+  installCommandsForRole(resolvedDir, 'control-plane', targets, lang);
   Object.assign(fileActions, installCustomTools(resolvedDir, 'control-plane', customTools));
   Object.assign(fileActions, ensureHooks(resolvedDir, targets));
   return { fileActions, installedSkills };
