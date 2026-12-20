@@ -100,6 +100,10 @@ export function validateHandoffObject(data: unknown): HandoffContract {
           continue;
         }
         const name = raw.name.trim();
+        if (/[*?]/.test(raw.path)) {
+          issues.push(t(`targets[{idx}].path não aceita curingas: liste cada repositório. O curinga vale em code_repos (config do plano).`, { idx }));
+          continue;
+        }
         if (names.has(name)) {
           issues.push(t(`Nome de repositório duplicado em targets: "{name}".`, { name }));
           continue;

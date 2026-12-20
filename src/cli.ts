@@ -496,7 +496,15 @@ export function buildProgram(): Command {
       const result = executeRepos({ action, paths });
       if (action === 'list') {
         if (result.repos.length === 0) console.log(t('Nenhum repositório de código vinculado.'));
-        for (const repo of result.repos) console.log(`  ${repo}`);
+        for (const repo of result.repos) {
+          console.log(`  ${repo}`);
+          const wildcard = result.wildcards.find((w) => w.entry === repo);
+          if (wildcard) {
+            console.log(`    ${t('raiz do Execution Plane: {root}', { root: wildcard.root })}`);
+            if (wildcard.matches.length === 0) console.log(`    ${t('nenhuma pasta encontrada ainda')}`);
+            for (const match of wildcard.matches) console.log(`    - ${path.basename(match)}`);
+          }
+        }
         return;
       }
       if (result.changed.length === 0) console.log(t('Nada mudou.'));
@@ -509,7 +517,7 @@ export function buildProgram(): Command {
   reposCommand
     .command('add')
     .description(t('Vincula repositórios de código e configura o Execution Plane dos que ainda não têm'))
-    .argument('<paths...>', t('Pastas dos repositórios de código'))
+    .argument('<paths...>', t('Pastas dos repositórios de código (ou um curinga entre aspas, ex: "programas/*": a raiz vira o Execution Plane)'))
     .action((paths: string[]) => runRepos('add', paths));
   reposCommand
     .command('remove')

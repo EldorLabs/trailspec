@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { codeRepoList } from '../core/code-repos.js';
+import { codeRepoEntries, codeRepoList, isWildcardEntry, wildcardRoot } from '../core/code-repos.js';
 import { t } from '../core/i18n.js';
 import { registerRepo } from '../core/registry.js';
 import { readTrailspecConfig, writeTrailspecConfig } from '../core/template-installer.js';
@@ -21,6 +21,8 @@ export interface ReposResult {
   changed: string[];
   /** Repositories that had no Trailspec config and were set up as Execution Plane. */
   initialized: string[];
+  /** Wildcard entries and the project folders each one matches today. */
+  wildcards: Array<{ entry: string; root: string; matches: string[] }>;
 }
 
 function findPlanRepo(start: string): string | undefined {
@@ -39,6 +41,7 @@ export function executeRepos(options: ReposOptions): ReposResult {
   const planRepo = findPlanRepo(cwd);
   if (!planRepo) throw new Error(t('Rode a partir do repositório de planejamento (Control Plane).'));
   const config = readTrailspecConfig(planRepo) as TrailspecConfig;
+  // A wildcard keeps its `*`: path.resolve only normalizes the separators.
   const requested = (options.paths ?? []).map((p) => path.resolve(cwd, p));
   if (options.action !== 'list' && requested.length === 0) throw new Error(t('Informe pelo menos um repositório de código.'));
 
@@ -47,13 +50,15 @@ export function executeRepos(options: ReposOptions): ReposResult {
   const initialized: string[] = [];
 
   if (options.action === 'add') {
-    for (const dir of requested) {
+    for (const entry of requested) {
+      // `programas/*`: the folder in front of the wildcard is the Execution Plane, not each match.
+      const dir = isWildcardEntry(entry) ? wildcardRoot(entry) : entry;
       if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
         throw new Error(t(`Repositório de código não encontrado: {dir}`, { dir }));
       }
-      if (repos.includes(dir)) continue;
-      repos.push(dir);
-      changed.push(dir);
+      if (repos.includes(entry)) continue;
+      repos.push(entry);
+      changed.push(entry);
       if (!readTrailspecConfig(dir)) {
         executeInit({
           role: 'execution-plane',
@@ -62,7 +67,7 @@ export function executeRepos(options: ReposOptions): ReposResult {
           ...(config.targets ? { targets: config.targets } : {}),
           ...(config.default_adapter ? { adapter: config.default_adapter } : {}),
         });
-        initialized.push(dir);
+        initialized.push(entry);
       }
       registerRepo(dir);
     }
@@ -82,5 +87,8 @@ export function executeRepos(options: ReposOptions): ReposResult {
     if (repos.length > 1) next.code_repos = repos;
     writeTrailspecConfig(planRepo, next);
   }
-  return { planRepo, repos, changed, initialized };
+  const wildcards = codeRepoEntries(planRepo, { code_repos: repos })
+    .filter((e) => e.wildcard)
+    .map((e) => ({ entry: e.entry, root: e.root, matches: e.matches }));
+  return { planRepo, repos, changed, initialized, wildcards };
 }

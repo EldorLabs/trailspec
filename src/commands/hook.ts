@@ -6,7 +6,7 @@ import { countProposedAdrs } from './adr.js';
 import { listStories } from '../core/story-stage.js';
 import { readTrailspecConfig } from '../core/template-installer.js';
 import { pick, resolveContentLang } from '../core/content-lang.js';
-import { codeRepoList } from '../core/code-repos.js';
+import { codeRepoPaths } from '../core/code-repos.js';
 import { evaluateGuard, guardPolicy, type GuardInput } from '../core/guard.js';
 import { evaluateWorkspaceGuard } from '../core/workspace-guard.js';
 
@@ -285,6 +285,29 @@ export function resetHookSession(rawInput: string, cwd = process.cwd()): boolean
 }
 
 /**
+ * A story is running when a ledger (`.trailspec/state.json`) exists in the code repository, in a
+ * folder between `start` and the repository root, or directly under the root (a wildcard root
+ * such as `programas/` keeps the ledger of the project folder a story runs in).
+ */
+function storyRunning(start: string, root: string): boolean {
+  const ledgerIn = (dir: string): boolean => fs.existsSync(path.join(dir, '.trailspec', 'state.json'));
+  const top = path.resolve(root);
+  let current = path.resolve(start);
+  for (let i = 0; i < 16; i++) {
+    if (ledgerIn(current)) return true;
+    if (current === top) break;
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  try {
+    return fs.readdirSync(top, { withFileTypes: true }).some((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules' && ledgerIn(path.join(top, e.name)));
+  } catch {
+    return false;
+  }
+}
+
+/**
  * `PreToolUse` hook: blocks planner actions that belong to the code session (see core/guard.ts).
  * Returns the message Claude Code shows the model when the call is blocked, or undefined to allow it.
  * Fails open on any problem so a bug here can never lock the user out of their own session.
@@ -299,12 +322,12 @@ export function buildPreToolUseBlock(rawInput: string, cwd = process.cwd()): str
       const config = readTrailspecConfig(planRepo);
       const policy = guardPolicy(config);
       if (!policy.enabled) return undefined;
-      const decision = evaluateGuard(input, { planRepo, codeRepo: codeRepoList(config), allow: policy.allow });
+      const decision = evaluateGuard(input, { planRepo, codeRepo: codeRepoPaths(planRepo, config), allow: policy.allow });
       return decision.allow ? undefined : decision.reason;
     }
     // Code repository: while a story runs (state.json exists) the agent stays inside the workspace.
     const codeRepo = findPlane(start, 'execution-plane');
-    if (!codeRepo || !fs.existsSync(path.join(codeRepo, '.trailspec', 'state.json'))) return undefined;
+    if (!codeRepo || !storyRunning(start, codeRepo)) return undefined;
     const codePolicy = guardPolicy(readTrailspecConfig(codeRepo));
     if (!codePolicy.enabled) return undefined;
     const decision = evaluateWorkspaceGuard(input, { workspace: codeRepo, allow: codePolicy.allow });

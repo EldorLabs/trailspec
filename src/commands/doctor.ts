@@ -3,7 +3,7 @@ import path from 'node:path';
 import * as clack from '@clack/prompts';
 import { isBinaryAvailable, findCustomTool } from '../core/agent-adapter.js';
 import { agyHooksOk, openCodePluginOk } from '../core/agent-hooks.js';
-import { codeRepoPaths } from '../core/code-repos.js';
+import { codeRepoEntries } from '../core/code-repos.js';
 import { guardPolicy } from '../core/guard.js';
 import { TRAILSPEC_GUARD_HOOK_COMMAND, TRAILSPEC_HOOK_COMMAND, TRAILSPEC_SESSION_HOOK_COMMAND } from '../core/claude-hooks.js';
 import { getMemoryIndexPath, rebuildIndex } from '../core/memory-index.js';
@@ -250,9 +250,11 @@ export function runChecks(dir: string): DoctorCheck[] {
       else add('index', 'ok', t('Índice FTS5 atualizado.'));
     }
     // 1:N — every linked code repository must still exist.
-    for (const repo of codeRepoPaths(dir, config)) {
-      if (fs.existsSync(repo)) add('code-repo', 'ok', t('Repositório de código acessível ({repo}).', { repo }));
-      else add('code-repo', 'warn', t('Repositório de código vinculado não encontrado: {repo}', { repo }));
+    for (const entry of codeRepoEntries(dir, config)) {
+      if (!fs.existsSync(entry.root)) add('code-repo', 'warn', t('Repositório de código vinculado não encontrado: {repo}', { repo: entry.root }));
+      else if (!entry.wildcard) add('code-repo', 'ok', t('Repositório de código acessível ({repo}).', { repo: entry.root }));
+      else if (entry.matches.length === 0) add('code-repo', 'warn', t('O curinga {entry} ainda não encontrou nenhuma pasta.', { entry: entry.entry }));
+      else add('code-repo', 'ok', t('Curinga {entry}: {count} pasta(s) dentro de {root}.', { entry: entry.entry, count: entry.matches.length, root: entry.root }));
     }
   } else if (config.plan_repo) {
     if (fs.existsSync(config.plan_repo)) add('plan-repo', 'ok', t(`Control Plane acessível ({plan_repo}).`, { plan_repo: config.plan_repo }));

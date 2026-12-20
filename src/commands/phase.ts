@@ -99,9 +99,23 @@ function locateFromLedger(ledger: ExecutionLedger): Located {
   return { storyDir, planRepo: findControlPlaneRoot(storyDir), handoff, full, targetRepo: ledger.target_repo };
 }
 
+/** Nearest `.trailspec/config.yaml` from `start` upwards (a project folder inside a wildcard root has none of its own). */
+function nearestConfig(start: string): { dir: string; config: NonNullable<ReturnType<typeof readTrailspecConfig>> } | undefined {
+  let current = path.resolve(start);
+  for (let i = 0; i < 8; i++) {
+    const config = readTrailspecConfig(current);
+    if (config) return { dir: current, config };
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  return undefined;
+}
+
 function locateFromStory(storyPath: string, cwd: string, repoName?: string): Located {
-  const config = readTrailspecConfig(cwd);
-  const planCandidates = [config?.role === 'control-plane' ? cwd : config?.plan_repo, cwd].filter((p): p is string => Boolean(p));
+  const near = nearestConfig(cwd);
+  const config = near?.config;
+  const planCandidates = [config?.role === 'control-plane' ? near!.dir : config?.plan_repo, cwd].filter((p): p is string => Boolean(p));
   let storyDir: string | undefined;
   for (const plan of planCandidates) {
     try {

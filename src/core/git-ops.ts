@@ -119,10 +119,17 @@ export function captureWorkingTreeSnapshot(repoDir: string): WorkingTreeSnapshot
   if (!statusOut) {
     return { files };
   }
+  // Porcelain paths are relative to the git root. When `repoDir` is a folder inside a larger
+  // repository (a project folder under a wildcard root), keep only its files, relative to it.
+  const prefix = tryGit(['rev-parse', '--show-prefix'], repoDir).stdout.trim().replace(/\\/g, '/');
 
   for (const line of statusOut.split(/\r?\n/)) {
     for (const rel of parsePorcelainLine(line)) {
-      const normalized = normalizeRepoRelativePath(rel);
+      let normalized = normalizeRepoRelativePath(rel);
+      if (prefix) {
+        if (!normalized.startsWith(prefix)) continue;
+        normalized = normalized.slice(prefix.length);
+      }
       if (!normalized || isIgnoredTrailspecPath(normalized)) continue;
       const fullPath = path.join(repoDir, normalized);
       files.set(normalized, hashFileOrMissing(fullPath));
