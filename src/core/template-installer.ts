@@ -249,7 +249,7 @@ export function expectedSkillContent(repoDir: string, fileName: string, lang: Co
 /** Folder with the skill files of a content language (`templates/skills/<en|pt-BR>`). */
 /** Where each tool looks for slash commands / workflows. */
 export const EXECUTION_COMMANDS = ['trailspec-run.md'] as const;
-export const PLANNING_COMMANDS = ['trailspec-bootstrap.md', 'trailspec-refine.md'] as const;
+export const PLANNING_COMMANDS = ['trailspec-bootstrap.md', 'trailspec-refine.md', 'trailspec-intake.md'] as const;
 
 /** Slash commands installed in each plane. */
 export function commandsForRole(role: PlaneRole): readonly string[] {

@@ -133,3 +133,18 @@ test('docs: links to the GitHub documentation in the interface language, opens o
   assert.throws(() => executeDocs({ topic: 'nada' }), /Unknown documentation topic/);
   setLocale();
 });
+
+test('intake: numbers the story, keeps the PO document under fonte/ and opens /trailspec-intake in the plan', async () => {
+  const { createStoryFromSource, slugify } = await import('../src/core/story-intake.js');
+  const plan = fs.mkdtempSync(path.join(os.tmpdir(), 'ts-intake-'));
+  fs.mkdirSync(path.join(plan, 'stories', '002-existente'), { recursive: true });
+  const doc = path.join(plan, 'po.md');
+  fs.writeFileSync(doc, '# Login Social: Ação\n\nRegras do PO.\n');
+  const created = createStoryFromSource({ planRepo: plan, source: doc });
+  assert.equal(created.storyRel, 'stories/003-login-social-acao');
+  assert.equal(fs.readFileSync(path.join(created.storyDir, 'fonte', 'po.md'), 'utf8'), fs.readFileSync(doc, 'utf8'));
+  assert.equal(slugify('  !!! '), 'historia');
+  assert.throws(() => createStoryFromSource({ planRepo: plan }), /--title|título|title/i);
+  assert.throws(() => createStoryFromSource({ planRepo: plan, source: path.join(plan, 'nope.md') }));
+  fs.rmSync(plan, { recursive: true, force: true });
+});

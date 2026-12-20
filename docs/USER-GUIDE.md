@@ -142,6 +142,21 @@ The `handoff.yaml` defines `target_repo`, the branch, the summary, architectural
 phases (`allowed_files`, `instructions`, `acceptance_commands`), plus the `quality_gates` (review, security
 command, `max_retries: 3`). Tasks that touch the same files go in the same phase.
 
+### 4.2.1 Shortcut: the business side arrives ready (PO)
+
+In companies, the business refinement is usually done by the PO, **outside Trailspec**. Hand over their document
+and start straight at the technical side:
+
+```bash
+trailspec intake po-social-login.md        # creates stories/NNN-.../ with the original in fonte/ and opens the agent
+trailspec intake                           # no file: the agent asks for the document (or pasted text)
+```
+
+The agent (the `/trailspec-intake` command) **does not redo the business side**: it stores the PO's text as
+Confirmed Facts in `spec-negocio.md` (referencing `fonte/`), raises Blocking Questions only for what is really
+missing, memorizes it (`memory index`) and goes on, in the same session, to the `surveyor`: `spec-tecnica.md` and
+`handoff.yaml`. After that it is the normal flow (`validate`, `run`). The original stays untouched in `fonte/`.
+
 ### 4.3 Execute: in the code repository
 
 ```bash
@@ -352,6 +367,7 @@ trailspec run 001-x --dry-run           # only show the command that would be op
 |---|---|
 | `init` | Sets up plan and code (wizard or flags) |
 | `bootstrap` | Opens the agent to map the existing code |
+| `intake [file]` | Takes the ready business story (PO), stores it in the standard and goes on to technical |
 | `refine <story>` | Opens the agent to refine (scout or surveyor) |
 | `answer <story>` | Answers the blocking questions |
 | `validate <story>` | Validates the `handoff.yaml` |

@@ -17,10 +17,12 @@ import { executeRepos, type ReposAction } from './commands/repos.js';
 import { executeRoles } from './commands/roles.js';
 import { ROUTABLE_ROLES, isRoutableRole } from './core/roles.js';
 import { executeUpdate } from './commands/update.js';
-import { checkPhase, finishStory, phaseStatus, startPhase, type PhaseOutcome } from './commands/phase.js';
+import { checkPhase, finishStory, nearestConfig, phaseStatus, startPhase, type PhaseOutcome } from './commands/phase.js';
+import { resolveLink } from './core/code-repos.js';
 import { runMigrateCleanupFlow } from './commands/migrate-cleanup-flow.js';
 import { executeDoctor } from './commands/doctor.js';
 import { executeDocs } from './commands/docs.js';
+import { createStoryFromSource } from './core/story-intake.js';
 import { executeLaunch, type LaunchKind } from './commands/launch.js';
 import {
   executeClackInit,
@@ -686,6 +688,46 @@ export function buildProgram(): Command {
     .option('--model <model>', t('Modelo a usar na sessão'))
     .option('--dry-run', t('Só mostra o que seria aberto'))
     .action(async (storyPath: string, opts: LaunchCliOptions) => launchShortcut('refine', storyPath, opts));
+
+  program
+    .command('intake')
+    .description(t('Recebe uma história de negócio já escrita (ex.: pelo PO) e abre seu agente para guardá-la e refinar tecnicamente.'))
+    .argument('[arquivo]', t('Documento da história de negócio (.md/.txt); sem ele, o agente pede'))
+    .option('--title <título>', t('Título da história (padrão: o do documento)'))
+    .option('--no-launch', t('Só cria a pasta da história, sem abrir o agente'))
+    .option('--plan-repo <path>', t('Caminho do repositório Control Plane'))
+    .option('--agent <id>', t('Agente a abrir (claude, agent/agy, opencode ou um driver seu); padrão: o do config'))
+    .option('--model <model>', t('Modelo a usar na sessão'))
+    .option('--dry-run', t('Só mostra o que seria aberto'))
+    .action(async (arquivo: string | undefined, opts: LaunchCliOptions & { title?: string; launch: boolean }) => {
+      const near = opts.planRepo ? undefined : nearestConfig(process.cwd());
+      const config = near?.config;
+      const planDir = opts.planRepo
+        ? path.resolve(opts.planRepo)
+        : config?.role === 'control-plane'
+          ? near!.dir
+          : config?.plan_repo
+            ? resolveLink(near!.dir, config.plan_repo)
+            : undefined;
+      if (!planDir) {
+        throw new Error(t('Não achei o repositório de planejamento. Rode a partir dele (ou do repositório de código vinculado) ou use --plan-repo.'));
+      }
+      let storyRel: string | undefined;
+      if (arquivo || opts.title) {
+        if (opts.dryRun) {
+          storyRel = 'stories/<NNN>-<título>';
+        } else {
+          const created = createStoryFromSource({ planRepo: planDir, ...(arquivo ? { source: path.resolve(arquivo) } : {}), ...(opts.title ? { title: opts.title } : {}) });
+          storyRel = created.storyRel;
+          console.log(t('História criada: {story}', { story: path.join(planDir, created.storyRel) }));
+        }
+      }
+      if (opts.launch === false) {
+        if (storyRel) console.log(t('Próximo passo: abra o agente no plano e rode /trailspec-intake {story}', { story: storyRel }));
+        return;
+      }
+      await launchShortcut('intake', storyRel, { ...opts, planRepo: planDir });
+    });
 
   program
     .command('migrate-plan')

@@ -142,6 +142,21 @@ O `handoff.yaml` define `target_repo`, a branch, o resumo, as restrições de ar
 (`allowed_files`, `instructions`, `acceptance_commands`), além dos `quality_gates` (revisão, comando de
 segurança, `max_retries: 3`). Tarefas que mexem nos mesmos arquivos ficam na mesma fase.
 
+### 4.2.1 Atalho: o negócio já veio pronto (PO)
+
+Em empresas, quem refina o negócio costuma ser o PO, **fora do Trailspec**. Entregue o documento dele e comece
+direto pelo técnico:
+
+```bash
+trailspec intake po-login-social.md        # cria stories/NNN-.../ com o original em fonte/ e abre o agente
+trailspec intake                           # sem arquivo: o agente pede o documento (ou o texto colado)
+```
+
+O agente (comando `/trailspec-intake`) **não refaz o negócio**: guarda o texto do PO como Fatos Confirmados no
+`spec-negocio.md` (com a referência a `fonte/`), só levanta Perguntas Bloqueantes para o que realmente falta,
+memoriza (`memory index`) e segue, na mesma sessão, para o `surveyor`: `spec-tecnica.md` e `handoff.yaml`.
+Depois é o fluxo normal (`validate`, `run`). O original fica intacto em `fonte/`.
+
 ### 4.3 Executar: no repositório de código
 
 ```bash
@@ -354,6 +369,7 @@ O `bootstrap` e o `refine` aceitam as mesmas opções (e `--plan-repo`).
 |---|---|
 | `init` | Configura plano e código (assistente ou flags) |
 | `bootstrap` | Abre o agente para mapear o código existente |
+| `intake [arquivo]` | Recebe a história de negócio pronta (PO), guarda no padrão e segue para o técnico |
 | `refine <história>` | Abre o agente para refinar (scout ou surveyor) |
 | `answer <história>` | Responde às perguntas bloqueantes |
 | `validate <história>` | Valida o `handoff.yaml` |

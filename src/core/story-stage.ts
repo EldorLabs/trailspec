@@ -107,6 +107,10 @@ export function detectStoryStatus(storyDir: string): StoryStatus {
     next = blockingQuestions > 0
       ? t(`Responder {blockingQuestions} pergunta(s) bloqueante(s) e então trailspec refine stories/{id}`, { blockingQuestions: blockingQuestions, id: id })
       : `trailspec refine stories/${id} (surveyor)`;
+  } else if (has('fonte')) {
+    // A business story written outside Trailspec (by the PO) waits to be stored in the standard.
+    stage = 'needs-business-spec';
+    next = `trailspec intake (/trailspec-intake stories/${id})`;
   } else {
     stage = 'needs-business-spec';
     next = `trailspec refine stories/${id} (scout)`;

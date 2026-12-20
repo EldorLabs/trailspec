@@ -12,7 +12,7 @@ import { locateFromStory, nearestConfig } from './phase.js';
  * (its TUI) with the first prompt already typed. Trailspec calls no model here: the slash command
  * installed in the repository (`/trailspec-run`, ...) does the work in front of the user.
  */
-export type LaunchKind = 'run' | 'bootstrap' | 'refine';
+export type LaunchKind = 'run' | 'bootstrap' | 'refine' | 'intake';
 
 export interface LaunchOptions {
   kind: LaunchKind;
@@ -42,6 +42,7 @@ const COMMAND_FILE: Record<LaunchKind, string> = {
   run: 'trailspec-run',
   bootstrap: 'trailspec-bootstrap',
   refine: 'trailspec-refine',
+  intake: 'trailspec-intake',
 };
 
 function findDriver(agent: string, dir: string): AgentDriver | undefined {
@@ -88,6 +89,7 @@ export function planLaunch(options: LaunchOptions): LaunchPlan {
       throw new Error(t('Não achei o repositório de planejamento. Rode a partir dele (ou do repositório de código vinculado) ou use --plan-repo.'));
     }
     workDir = planDir;
+    if (options.kind === 'intake') argument = options.storyPath ?? '';
     if (options.kind === 'refine') {
       if (!options.storyPath) throw new Error(t('Informe a história: trailspec refine <história>.'));
       argument = options.storyPath;
