@@ -1,0 +1,367 @@
+# Trailspec user guide
+
+How to use Trailspec day to day: from the first setup to planning and developing a story, with your own agents,
+several repositories and the safeguards it brings.
+
+Portuguese version: [USER-GUIDE.pt-BR.md](USER-GUIDE.pt-BR.md). To adapt it to another CLI or fork it:
+[FORKS.md](FORKS.md).
+
+---
+
+## 1. The idea in one minute
+
+Trailspec **is not an agent** and **does not call a model behind your back**. It is a component that runs next
+to the agent CLI you already use (Claude Code, Antigravity `agy`, OpenCode or your company's own) to give you:
+
+- **Planning with a standard:** stories refined on the business and technical sides, with a contract (`handoff.yaml`).
+- **Quality:** phases with allowed files, acceptance criteria, review and a 3-attempt circuit breaker.
+- **Memory:** decisions (ADRs) and stories in a local searchable index, costing no tokens.
+- **Token savings:** the coding agent only receives the slice of the story; context is injected without repetition.
+- **Boundaries:** the planner does not touch code, and the coder does not leave its repository.
+
+It separates two repositories:
+
+- **Control Plane (`*-plan`):** planning, `constitution.md`, `architecture-map.md`, ADRs in
+  `memory-bank/decisions/`, stories in `stories/`.
+- **Execution Plane (`*-code`):** the code. Holds `AGENTS.md`/instructions, `docs/arch-changelog.md` and the
+  ephemeral `.trailspec/` folder.
+
+Everything is Markdown + YAML versioned in Git: readable, auditable with `git diff`, no tool lock-in.
+
+---
+
+## 2. Installation
+
+Requires **Node.js 22.13+** and Git.
+
+```bash
+git clone https://github.com/EldorLabs/trailspec.git
+cd trailspec
+npm install && npm run build && npm link
+trailspec --version
+```
+
+Have at least one agent CLI installed (`claude`, `agy` or `opencode`).
+
+---
+
+## 3. First setup: `trailspec init`
+
+`init` is the main path: **configure everything through it** the first time.
+
+```bash
+cd my-product            # the folder where you want to start
+trailspec init
+```
+
+The wizard asks, in this order:
+
+1. **What you have here:** a new project, existing code (brownfield), planning only, or custom paths. It creates
+   the `my-product-plan` + `my-product-code` pair (or connects existing ones, **overwriting nothing of yours**: it
+   only appends marked blocks to instruction files).
+2. **Tools:** which agent CLIs you use (unchecked by default; only checked ones generate files). Fork CLIs show
+   up in the list if they have a driver (see the forks guide).
+3. **Default executor:** which CLI `run`, `bootstrap` and `refine` open by default.
+4. **More than one code repository?** A list (`../api, ../web`) or a wildcard (`services/*`). See section 9.
+5. **Extra folders the planning agent may edit** (optional): becomes `guard.allow`.
+6. **Your own agents:** if `init` finds agents of yours (subagents and skills), it asks which roles should use
+   them. See section 8.
+7. **Map the existing code:** if there is code already, it offers to open your agent session with
+   `/trailspec-bootstrap`.
+
+Without an interactive terminal (scripts, CI), the same steps through flags:
+
+```bash
+trailspec init --plan-dir ../my-product-plan --code-dir . \
+  --targets claude,agent --adapter claude \
+  --code-dir ../api --guard-allow ../shared \
+  --role-agent scout=my-refiner
+```
+
+`--code-dir` can repeat and accepts a wildcard (`--code-dir 'services/*'`).
+
+**What `init` installs**
+
+- In the plan: skills `navigator`, `scout`, `surveyor`, `chronicler`, `cartographer`, `pathfinder`; the slash
+  commands `/trailspec-bootstrap` and `/trailspec-refine`; `constitution.md`, `architecture-map.md`,
+  `memory-bank/`, `stories/`.
+- In the code: skills `trailblazer`, `sentinel`, `warden`, `chronicler`; the `/trailspec-run` command;
+  `docs/arch-changelog.md`; `.trailspec/` in `.gitignore`.
+- In both: the instruction block (in `AGENTS.md`, `CLAUDE.md`…), each CLI's hooks and the versioned
+  `.trailspec/config.yaml`.
+- The link between the two repositories is written **relative** (`plan_repo: ../my-product-plan`), so the same
+  config works on any clone.
+
+To check everything at any time: `trailspec doctor` (and `trailspec doctor --fix` to repair).
+
+---
+
+## 4. Day to day, step by step
+
+The flow of a story:
+
+```
+talk → scout (business) → surveyor (technical + handoff) → /trailspec-run (code) → close
+```
+
+### 4.1 Talk and create the story (in the plan)
+
+Open your agent **in the planning repository** and talk in product language: "what is the project state?", "I
+want to add social login". The `navigator` skill answers, queries memory and, when there is a request, opens a
+folder in `stories/NNN-name/`.
+
+Useful commands:
+
+```bash
+trailspec status                       # stage of each story and the next step
+trailspec memory query "terms"         # deterministic search (FTS5), no tokens spent
+```
+
+### 4.2 Refine: business and technical
+
+In the story folder:
+
+- No `spec-negocio.md`: the **scout** skill creates the business spec with *Confirmed facts*, *Assumptions* and
+  *Blocking questions*. Answer the questions in the chat (or `trailspec answer <story>`).
+- Business spec but no `handoff.yaml`: the **surveyor** skill writes `spec-tecnica.md` and the `handoff.yaml`
+  (phases, allowed files, acceptance criteria).
+
+You can ask for this in conversation, or open the session with the command already typed:
+
+```bash
+trailspec refine stories/001-social-login      # opens your agent with /trailspec-refine
+```
+
+Validate the contract before executing:
+
+```bash
+trailspec validate stories/001-social-login
+```
+
+The `handoff.yaml` defines `target_repo`, the branch, the summary, architectural constraints and the list of
+phases (`allowed_files`, `instructions`, `acceptance_commands`), plus the `quality_gates` (review, security
+command, `max_retries: 3`). Tasks that touch the same files go in the same phase.
+
+### 4.3 Execute: in the code repository
+
+```bash
+cd ../my-product-code
+trailspec run 001-social-login        # or the full story path
+```
+
+`run` **executes nothing hidden**: it opens your agent's TUI (Claude Code, `agy`, OpenCode…) in this repository
+with `/trailspec-run <story>` already typed. From there you see everything in the chat and can interrupt or
+steer. Following the command, the agent loops through:
+
+1. `trailspec phase start` — opens the next phase (allowed files, instructions, criteria).
+2. Implements **only** that phase (`trailblazer` skill).
+3. `trailspec phase check` — checks scope, acceptance criteria and security. If it fails, the `sentinel` skill
+   fixes it; at most **3 attempts**. On the third failure the circuit breaker stops and the agent asks you
+   (it only continues with `trailspec phase start --continue` after your decision).
+4. After the phases: code review (`warden` skill, read-only) and documentation (`chronicler`).
+5. `trailspec phase finish --review APPROVED` — writes `result.yaml` in the plan and updates
+   `docs/arch-changelog.md`.
+
+The agent **does not** commit, push or open a PR on its own: you decide.
+
+If the session drops, open it again and run `trailspec run <story>`: the ledger (`.trailspec/state.json`) resumes
+from the first phase not approved. `trailspec phase status` shows progress.
+
+### 4.4 Close and move on
+
+- Review `result.yaml` and promote the proposed ADRs: `trailspec adr list`, `trailspec adr accept <id>`.
+- If you did the story outside the flow (by hand), record it: `trailspec close stories/001-x --note "…" --pr …`.
+- Before a `/clear` in a long conversation: `trailspec checkpoint` saves the outcome in memory (a note on the
+  story + a `proposed` ADR).
+
+### 4.5 Existing code (brownfield)
+
+```bash
+trailspec init                 # connects the existing code, overwriting nothing
+trailspec bootstrap            # opens the agent with /trailspec-bootstrap
+```
+
+The agent maps the code in **read-only mode** and writes `constitution.md` and `architecture-map.md` in the
+plan. Review and correct the implicit business rules: that curation is yours.
+
+### 4.6 Legacy planning
+
+Have a folder full of old documents in the plan? `trailspec migrate-plan` preserves them in `legacy/`, promotes
+what already follows the standard, asks the AI only for a small From/To contract and generates the constitution,
+map, ADRs and stories. Nothing is deleted without a verified backup (`--rollback` undoes it). **It is the only
+command that calls the model for you.**
+
+---
+
+## 5. Memory and token savings
+
+- `trailspec memory index` rebuilds the index; `trailspec memory query "…" --json` queries it. It is local and
+  deterministic.
+- The hook injects the full context in the first message and only reminders and new memory afterwards.
+- `trailspec checkpoint` before `/clear` keeps what was decided.
+- The `migrate-plan` run summary shows tokens and estimated cost.
+
+---
+
+## 6. Configuration: `.trailspec/config.yaml`
+
+Versioned in Git, per repository. Main fields:
+
+```yaml
+version: "1.0"
+role: control-plane            # or execution-plane
+content_language: en           # pt-BR | en (language of skills, specs and prompts)
+targets: [claude, agent]       # installed tools (driver ids)
+default_adapter: claude        # which CLI run/bootstrap/refine open by default
+plan_repo: ../my-product-plan  # in the code: where the plan is (relative)
+code_repo: ../my-product-code  # in the plan: the code (or code_repos: [...] for several)
+guard:                         # false turns it off; or list extra allowed paths
+  allow: ["../shared/**"]
+roles:                         # roles routed to your agents (section 8)
+  scout: { agent: my-refiner }
+```
+
+Environment variables:
+
+| Variable | Effect |
+|---|---|
+| `TRAILSPEC_GUARD=off` | Turns off the boundary guard (emergency only) |
+| `TRAILSPEC_LANG` | Interface language (`pt-BR` / `en`) |
+| `TRAILSPEC_HOME` | User data folder (repository registry and drivers in `agents/`) |
+| `TRAILSPEC_ADAPTER` | Default executor of `migrate-plan` |
+| `--verbose` / `TRAILSPEC_VERBOSE=1` | Full logs |
+
+### Updating
+
+```bash
+trailspec update                 # skills, hooks, commands and instructions of this repository and its pair
+trailspec update --all           # every repository this machine has used
+trailspec update --dry-run       # only show what would change
+```
+
+`update` preserves your content and your configuration.
+
+---
+
+## 7. The boundary guard
+
+A hook (`PreToolUse`) protects both sides, on the three built-in CLIs:
+
+- **In the plan:** the agent only edits the plan itself. It blocks editing the code, build tools, and `gh` and
+  `git` that change outside repositories. Reads stay free.
+- **In the code, during a story:** the agent only changes files inside the repository. `rm`, `cp`, `mv` and `>`
+  with a destination outside it are blocked.
+
+When it blocks, the message says what to do. To allow **a single path** (accepts `*`, `**`, `?`):
+
+```bash
+trailspec guard allow ../shared/**
+trailspec guard list
+trailspec guard remove ../shared/**
+```
+
+To turn everything off: `guard: false` in the config or `TRAILSPEC_GUARD=off`. The guards fail open: if the hook
+breaks, your work does not lock up.
+
+---
+
+## 8. Using your own agents
+
+Does your company already have approved agents for technical refinement, business refinement and code review?
+Use them instead of the defaults and keep Trailspec's memory, phases, `validate` and gates.
+
+```bash
+trailspec roles detect                         # lists agents and skills of yours (workspace and user folder)
+trailspec roles use scout business-refiner     # role scout → your agent
+trailspec roles use warden code-review --kind skill
+trailspec roles list
+trailspec roles reset scout                    # back to the default, byte for byte
+```
+
+Roles: `scout` (business), `surveyor` (technical), `trailblazer` (implements), `sentinel` (fixes),
+`warden` (reviews), `chronicler` (documents).
+
+The role's skill becomes a **bridge**: it keeps the name and activation description (so hooks, instructions and
+commands stay the same) and hands the work to your agent, saying what the output must contain and which CLI
+checks to run afterwards. `init` also offers this on first setup (`--role-agent role=agent`).
+
+For a **different agent CLI** (your company's), see [FORKS.md](FORKS.md): a YAML file is enough.
+
+---
+
+## 9. Several repositories (1:N)
+
+One plan can drive several code repositories (microservices, for example).
+
+```bash
+trailspec repos add ../api ../web ../billing   # links (and sets up the Execution Plane of each)
+trailspec repos add "services/*"               # wildcard: the folder before the * is the Execution Plane
+trailspec repos list
+```
+
+With a **list**, each repository has its own `.trailspec/`. With a **wildcard**, the root (`services/`) holds the
+`.trailspec/` and the agent may edit everything inside it; new projects matching the pattern join on their own.
+
+In the `handoff.yaml`, declare the targets and give each phase a `repo`:
+
+```yaml
+targets:
+  - { name: api, path: ../api }
+  - { name: web, path: ../web }
+phases:
+  - { id: phase-1, repo: api, depends_on: [], ... }
+  - { id: phase-2, repo: web, depends_on: [phase-1], ... }   # waits for the api phase
+```
+
+Each repository runs its part in **its own session**: `cd ../api && trailspec run 001-x`, then
+`cd ../web && trailspec run 001-x` (or `--repo web`). If a phase waits for another repository's phase, the
+command says so and leaves no trace. When all finish, the aggregate `result.yaml` is written.
+
+---
+
+## 10. Choosing the agent and the model
+
+```bash
+trailspec run 001-x                     # uses the config's default executor
+trailspec run 001-x --agent agy         # another CLI (claude, agent/agy, opencode or a driver of yours)
+trailspec run 001-x --model sonnet      # session model
+trailspec run 001-x --dry-run           # only show the command that would be opened
+```
+
+`bootstrap` and `refine` accept the same options (and `--plan-repo`).
+
+---
+
+## 11. Common problems
+
+| Symptom | What to do |
+|---|---|
+| The agent does not see the skills | `trailspec doctor --fix` (Antigravity and OpenCode only load `<name>/SKILL.md` in a folder) |
+| "Control Plane not found" | The relative link does not match your folder layout: `trailspec init --role execution-plane --plan-repo <path>` |
+| The guard blocked something legitimate | `trailspec guard allow <path>` (or `TRAILSPEC_GUARD=off` in an emergency) |
+| The circuit breaker stopped (STOP) | Read the error, decide with the agent; continue with `trailspec phase start --continue` |
+| Outdated skills after updating Trailspec | `trailspec update` |
+| The hook stopped working | `trailspec doctor --fix` rewrites `.claude/settings.json`, `.agents/hooks.json` and the OpenCode plugin |
+| The TUI does not open with the command typed | Run `--dry-run` to see the command; check the driver's `launch` |
+
+---
+
+## 12. Command summary
+
+| Command | Purpose |
+|---|---|
+| `init` | Sets up plan and code (wizard or flags) |
+| `bootstrap` | Opens the agent to map the existing code |
+| `refine <story>` | Opens the agent to refine (scout or surveyor) |
+| `answer <story>` | Answers the blocking questions |
+| `validate <story>` | Validates the `handoff.yaml` |
+| `run <story>` | Opens the agent in the code to execute the story |
+| `phase start/check/finish/status` | The tools the agent uses during execution |
+| `close <story>` | Closes a story done outside the flow |
+| `status` | Stage of each story and next step |
+| `memory index/query` | Memory index and search |
+| `checkpoint` | Saves the conversation in memory before `/clear` |
+| `adr list/accept/deprecate` | Decision lifecycle |
+| `repos`, `guard`, `roles` | Several repositories, guard allow-list, your own agents |
+| `doctor [--fix]`, `update` | Check and update the installation |
+| `migrate-plan` | Normalizes legacy documentation (uses AI) |

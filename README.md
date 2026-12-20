@@ -89,6 +89,12 @@ The **Other** option registers its binary and skills folder.
 
 Requires **Node.js 22.13 or newer** (the memory index uses the built-in `node:sqlite`).
 
+## Documentation
+
+- [User guide](docs/USER-GUIDE.md): from `init` to planning and shipping a story, your own agents, several repositories, the guard.
+- [Guide for forks](docs/FORKS.md): driver interface, how to customize, license and attribution.
+- [Agent drivers](docs/agent-drivers.md): reference of the `AgentDriver` interface.
+
 ## What you get
 
 ### Memory that answers

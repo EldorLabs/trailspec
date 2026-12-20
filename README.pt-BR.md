@@ -89,6 +89,12 @@ A opção **Outros** cadastra o binário e a pasta de skills dela.
 
 Requer **Node.js 22.13 ou superior** (o índice de memória usa o `node:sqlite` embutido).
 
+## Documentação
+
+- [Guia de uso](docs/USER-GUIDE.pt-BR.md): do `init` até planejar e entregar uma história, agentes próprios, vários repositórios, a guarda.
+- [Guia para forks](docs/FORKS.pt-BR.md): interface de drivers, como customizar, licença e atribuição.
+- [Drivers de agente](docs/agent-drivers.md): referência da interface `AgentDriver`.
+
 ## O que ele traz
 
 ### Memória que responde

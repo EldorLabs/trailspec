@@ -20,13 +20,13 @@ function groups(): HelpGroup[] {
 function summaries(): Record<string, string> {
   return {
     init: t('Configura um Control Plane ou Execution Plane'),
-    bootstrap: t('Mapeia um repositório existente (somente leitura)'),
+    bootstrap: t('Abre seu agente para mapear o código existente'),
     'migrate-plan': t('Normaliza documentação legada para o padrão'),
-    refine: t('Aciona scout ou surveyor conforme a história'),
+    refine: t('Abre seu agente para refinar a história'),
     answer: t('Responde as perguntas bloqueantes'),
     validate: t('Valida o handoff.yaml da história'),
     phase: t('Executa a história na sua sessão, fase por fase'),
-    run: t('Executa a história sem supervisão (agentes em segundo plano)'),
+    run: t('Abre seu agente no código para executar a história'),
     close: t('Fecha uma história feita fora do run'),
     status: t('Estágio das histórias e próximo passo'),
     memory: t('Indexa e consulta a memória (FTS5)'),
