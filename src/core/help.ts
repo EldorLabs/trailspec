@@ -22,7 +22,7 @@ function summaries(): Record<string, string> {
     init: t('Configura um Control Plane ou Execution Plane'),
     bootstrap: t('Abre seu agente para mapear o código existente'),
     'migrate-plan': t('Normaliza documentação legada para o padrão'),
-    refine: t('Abre seu agente para refinar ("tec" pula o negócio)'),
+    refine: t('Abre seu agente para refinar uma história'),
     answer: t('Responde as perguntas bloqueantes'),
     validate: t('Valida o handoff.yaml da história'),
     phase: t('Executa a história na sua sessão, fase por fase'),

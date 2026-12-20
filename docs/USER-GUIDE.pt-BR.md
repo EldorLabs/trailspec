@@ -148,8 +148,8 @@ Em empresas, quem refina o negócio costuma ser o PO, **fora do Trailspec**. Ent
 direto pelo técnico:
 
 ```bash
-trailspec refine tec po-login-social.md    # cria stories/NNN-.../ com o original em fonte/ e abre o agente
-trailspec refine tec                       # sem arquivo: o agente pede o documento (ou o texto colado)
+trailspec refine po-login-social.md        # cria stories/NNN-.../ com o original em fonte/ e abre o agente
+trailspec refine                           # sem nada: o agente pergunta (ou cole o texto da história no chat)
 ```
 
 O agente (comando `/trailspec-intake`) **não refaz o negócio**: guarda o texto do PO como Fatos Confirmados no
@@ -369,8 +369,7 @@ O `bootstrap` e o `refine` aceitam as mesmas opções (e `--plan-repo`).
 |---|---|
 | `init` | Configura plano e código (assistente ou flags) |
 | `bootstrap` | Abre o agente para mapear o código existente |
-| `refine [história]` | Abre o agente para refinar (scout ou surveyor); sem argumento, o agente pergunta qual |
-| `refine tec [arquivo]` | Pula o negócio: recebe a história pronta (PO), guarda no padrão e segue para o técnico |
+| `refine [história ou arquivo]` | Abre o agente para refinar. Sem nada, ele pergunta; com pasta, retoma a história; com arquivo (PO), pula o negócio e refina o técnico |
 | `answer <história>` | Responde às perguntas bloqueantes |
 | `validate <história>` | Valida o `handoff.yaml` |
 | `run <história>` | Abre o agente no código para executar a história |

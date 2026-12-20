@@ -83,7 +83,7 @@ interface IntakeCliOptions extends LaunchCliOptions {
   launch: boolean;
 }
 
-/** `trailspec refine tec [arquivo]`: a business story that is already written goes straight to technical refinement. */
+/** `trailspec refine <arquivo>`: a business story that is already written goes straight to technical refinement. */
 async function intakeShortcut(arquivo: string | undefined, opts: IntakeCliOptions): Promise<void> {
     const near = opts.planRepo ? undefined : nearestConfig(process.cwd());
     const config = near?.config;
@@ -717,18 +717,16 @@ export function buildProgram(): Command {
 
   program
     .command('refine')
-    .description(t('Abre a sessão do seu agente para refinar. Com "tec", pula o negócio e refina só o técnico (negócio já pronto, ex.: do PO).'))
-    .argument('[alvo]', t('Pasta da história (ex: stories/001-checkout) ou "tec"; sem nada, o agente pergunta'))
-    .argument('[arquivo]', t('Com "tec": documento da história de negócio (.md/.txt); sem ele, o agente pede'))
-    .option('--title <título>', t('Com "tec": título da história (padrão: o do documento)'))
-    .option('--no-launch', t('Com "tec": só cria a pasta da história, sem abrir o agente'))
+    .description(t('Abre a sessão do seu agente para refinar. Sem nada, ele pergunta; com uma pasta de história, retoma ela; com um arquivo (ex.: do PO), refina só o técnico.'))
+    .argument('[alvo]', t('Pasta da história (stories/001-checkout) ou arquivo com a história de negócio pronta (.md/.txt)'))
+    .option('--no-launch', t('Com arquivo: só cria a pasta da história, sem abrir o agente'))
     .option('--plan-repo <path>', t('Caminho do repositório Control Plane'))
     .option('--agent <id>', t('Agente a abrir (claude, agent/agy, opencode ou um driver seu); padrão: o do config'))
     .option('--model <model>', t('Modelo a usar na sessão'))
     .option('--dry-run', t('Só mostra o que seria aberto'))
-    .action(async (alvo: string | undefined, arquivo: string | undefined, opts: IntakeCliOptions) => {
-      if (alvo && ['tec', 'tech', 'tecnico', 'técnico', 'technical'].includes(alvo.toLowerCase())) return intakeShortcut(arquivo, opts);
-      return launchShortcut('refine', alvo, opts);
+    .action(async (alvo: string | undefined, opts: IntakeCliOptions) => {
+      const isFile = alvo !== undefined && fs.existsSync(alvo) && fs.statSync(alvo).isFile();
+      return isFile ? intakeShortcut(alvo, opts) : launchShortcut('refine', alvo, opts);
     });
 
   program
