@@ -165,6 +165,10 @@ export interface AdapterModelConfig {
   needs_judgment?: string;
 }
 
+export interface GuardConfig {
+  allow?: string[];
+}
+
 export interface TrailspecConfig {
   version: string;
   role: PlaneRole;
@@ -173,8 +177,11 @@ export interface TrailspecConfig {
   default_adapter?: AdapterName;
   /** Language of generated docs (spec headings/file names, skills). Missing = pt-BR (legacy projects). */
   content_language?: 'pt-BR' | 'en';
-  /** Control Plane only: `false` turns off the PreToolUse boundary guard. */
-  guard?: boolean;
+  /**
+   * `false` turns off the PreToolUse boundary guard; an object keeps it on and lists extra paths
+   * (globs allowed, relative to the repository) the agent may change besides the repository itself.
+   */
+  guard?: boolean | GuardConfig;
   /** Tools chosen at init; only their skills/instruction files are generated. */
   targets?: SkillTarget[];
   /** CLIs outside the built-in set, registered at init. */

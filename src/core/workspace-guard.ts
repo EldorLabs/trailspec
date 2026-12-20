@@ -1,6 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { t } from './i18n.js';
+import { matchesAnyPattern } from './path-glob.js';
 import {
   FILE_TOOLS,
   FS_MUTATORS,
@@ -24,6 +25,8 @@ import {
 export interface WorkspaceGuardContext {
   /** Absolute path of the code repository (the workspace). */
   workspace: string;
+  /** Extra paths the code agent may change (`guard.allow`); relative ones resolve against the workspace. */
+  allow?: string[] | undefined;
   home?: string;
   tmp?: string;
 }
@@ -35,7 +38,7 @@ const WRITES_LAST_ONLY = new Set(['cp', 'copy', 'copy-item', 'ln']);
 function deny(workspace: string, target: string): GuardDecision {
   return {
     allow: false,
-    reason: t('Bloqueado pelo Trailspec: durante a execução da história, o agente só altera o repositório de código ({workspace}); {target} fica fora dele. Se for realmente necessário, peça ao usuário. Para desativar: TRAILSPEC_GUARD=off ou guard: false em .trailspec/config.yaml.', {
+    reason: t('Bloqueado pelo Trailspec: durante a execução da história, o agente só altera o repositório de código ({workspace}); {target} fica fora dele. Se for realmente necessário, peça ao usuário. Para liberar só este caminho: `trailspec guard allow <caminho>`. Para desativar tudo: TRAILSPEC_GUARD=off ou guard: false em .trailspec/config.yaml.', {
       workspace,
       target,
     }),
@@ -45,7 +48,8 @@ function deny(workspace: string, target: string): GuardDecision {
 function outside(target: string, ctx: WorkspaceGuardContext): boolean {
   const home = ctx.home ?? os.homedir();
   const allowed = [ctx.workspace, path.join(home, '.claude'), ctx.tmp ?? os.tmpdir()];
-  return !allowed.some((root) => isInside(target, root));
+  if (allowed.some((root) => isInside(target, root))) return false;
+  return !(ctx.allow && matchesAnyPattern(target, ctx.workspace, ctx.allow));
 }
 
 export function evaluateWorkspaceGuard(input: GuardInput, ctx: WorkspaceGuardContext): GuardDecision {

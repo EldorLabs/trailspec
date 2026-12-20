@@ -3,6 +3,7 @@ import path from 'node:path';
 import * as clack from '@clack/prompts';
 import { isBinaryAvailable, findCustomTool } from '../core/agent-adapter.js';
 import { agyHooksOk, openCodePluginOk } from '../core/agent-hooks.js';
+import { guardPolicy } from '../core/guard.js';
 import { TRAILSPEC_GUARD_HOOK_COMMAND, TRAILSPEC_HOOK_COMMAND, TRAILSPEC_SESSION_HOOK_COMMAND } from '../core/claude-hooks.js';
 import { getMemoryIndexPath, rebuildIndex } from '../core/memory-index.js';
 import { gitignoreState,
@@ -83,6 +84,9 @@ export function runChecks(dir: string): DoctorCheck[] {
     return checks;
   }
   add('config', 'ok', t(`Config válido ({role}).`, { role: config.role }));
+  const policy = guardPolicy(config);
+  if (!policy.enabled) add('config', 'warn', t('Guarda desligada (guard: false): nada impede o agente de alterar fora do repositório.'));
+  else if (policy.allow.length > 0) add('config', 'ok', t('Guarda ativa; caminhos extras permitidos: {list}.', { list: policy.allow.join(', ') }));
   const role = config.role;
   const targets = config.targets ?? [];
   // Hooks of the agents other than Claude Code (Antigravity `agy`, OpenCode): the same guard, their own wiring.

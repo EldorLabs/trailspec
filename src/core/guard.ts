@@ -1,6 +1,8 @@
 import os from 'node:os';
 import path from 'node:path';
 import { t } from './i18n.js';
+import { matchesAnyPattern } from './path-glob.js';
+import type { TrailspecConfig } from './types.js';
 
 /**
  * Boundary guard for the Control Plane session (the planner / `navigator`).
@@ -23,8 +25,25 @@ export interface GuardContext {
   planRepo: string;
   /** `code_repo` from `.trailspec/config.yaml`, when configured. */
   codeRepo?: string | undefined;
+  /** Extra paths the planner may change (`guard.allow`); relative ones resolve against the planning repository. */
+  allow?: string[] | undefined;
   home?: string;
   tmp?: string;
+}
+
+export interface GuardPolicy {
+  enabled: boolean;
+  allow: string[];
+}
+
+/** Reads `guard` from the config: `false` = off, `{ allow: [...] }` = on with extra writable paths. */
+export function guardPolicy(config: Pick<TrailspecConfig, 'guard'> | null | undefined): GuardPolicy {
+  const guard = config?.guard;
+  if (guard === false) return { enabled: false, allow: [] };
+  const allow = typeof guard === 'object' && guard !== null && Array.isArray(guard.allow)
+    ? guard.allow.filter((entry): entry is string => typeof entry === 'string' && entry.trim() !== '')
+    : [];
+  return { enabled: true, allow };
 }
 
 export interface GuardDecision {
@@ -189,7 +208,7 @@ function parseGit(tokens: string[]): { sub: string; args: string[]; dir?: string
 function deny(reason: string): GuardDecision {
   return {
     allow: false,
-    reason: `${reason} ${t('Para desativar: TRAILSPEC_GUARD=off ou guard: false em .trailspec/config.yaml.')}`,
+    reason: `${reason} ${t('Para liberar só este caminho: `trailspec guard allow <caminho>`. Para desativar tudo: TRAILSPEC_GUARD=off ou guard: false em .trailspec/config.yaml.')}`,
   };
 }
 
@@ -200,6 +219,7 @@ function checkFileTool(input: GuardInput, ctx: GuardContext, cwd: string): Guard
   const home = ctx.home ?? os.homedir();
   const allowed = [ctx.planRepo, path.join(home, '.claude'), ctx.tmp ?? os.tmpdir()];
   if (allowed.some((root) => isInside(target, root))) return { allow: true };
+  if (ctx.allow && matchesAnyPattern(target, ctx.planRepo, ctx.allow)) return { allow: true };
   return deny(
     t('Bloqueado pelo Trailspec: o planejador só edita o repositório de planejamento ({plan}). Peça à sessão de código para alterar {file}.', {
       plan: ctx.planRepo,
@@ -210,6 +230,7 @@ function checkFileTool(input: GuardInput, ctx: GuardContext, cwd: string): Guard
 
 function checkShell(command: string, ctx: GuardContext, startCwd: string): GuardDecision {
   const codeRepo = ctx.codeRepo ? path.resolve(ctx.planRepo, ctx.codeRepo) : undefined;
+  const isAllowed = (target: string): boolean => Boolean(ctx.allow && matchesAnyPattern(target, ctx.planRepo, ctx.allow));
   let cwd = startCwd;
 
   for (const statement of parseCommand(command)) {
@@ -254,7 +275,7 @@ function checkShell(command: string, ctx: GuardContext, startCwd: string): Guard
       const parsed = parseGit(tokens);
       if (parsed && gitIsMutating(parsed.sub, parsed.args)) {
         const target = parsed.dir !== undefined ? resolveShellPath(parsed.dir, cwd) : cwd;
-        if (target && !isInside(target, ctx.planRepo)) {
+        if (target && !isInside(target, ctx.planRepo) && !isAllowed(target)) {
           return deny(
             t('Bloqueado pelo Trailspec: o planejador não altera o repositório de código ({repo}) com "git {sub}". Peça à sessão de código para fazer a mudança ou o PR.', {
               repo: target,
@@ -269,7 +290,7 @@ function checkShell(command: string, ctx: GuardContext, startCwd: string): Guard
       const paths = tokens.slice(1).filter((tk) => !isFlag(tk));
       for (const p of paths) {
         const resolved = resolveShellPath(p, cwd);
-        if (resolved && isInside(resolved, codeRepo)) {
+        if (resolved && isInside(resolved, codeRepo) && !isAllowed(resolved)) {
           return deny(
             t('Bloqueado pelo Trailspec: o planejador não altera o repositório de código ({repo}). Peça à sessão de código.', {
               repo: codeRepo,
@@ -284,7 +305,7 @@ function checkShell(command: string, ctx: GuardContext, startCwd: string): Guard
         const tk = tokens[i]!;
         const dest = tk === '>' || tk === '>>' ? tokens[i + 1] : tk.startsWith('>') ? tk.replace(/^>+/, '') : undefined;
         const resolved = dest ? resolveShellPath(dest, cwd) : undefined;
-        if (resolved && isInside(resolved, codeRepo)) {
+        if (resolved && isInside(resolved, codeRepo) && !isAllowed(resolved)) {
           return deny(
             t('Bloqueado pelo Trailspec: o planejador não altera o repositório de código ({repo}). Peça à sessão de código.', {
               repo: codeRepo,

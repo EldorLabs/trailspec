@@ -6,7 +6,7 @@ import { countProposedAdrs } from './adr.js';
 import { listStories } from '../core/story-stage.js';
 import { readTrailspecConfig } from '../core/template-installer.js';
 import { pick, resolveContentLang } from '../core/content-lang.js';
-import { evaluateGuard, type GuardInput } from '../core/guard.js';
+import { evaluateGuard, guardPolicy, type GuardInput } from '../core/guard.js';
 import { evaluateWorkspaceGuard } from '../core/workspace-guard.js';
 
 /**
@@ -296,15 +296,17 @@ export function buildPreToolUseBlock(rawInput: string, cwd = process.cwd()): str
     const planRepo = findControlPlane(start);
     if (planRepo) {
       const config = readTrailspecConfig(planRepo);
-      if (config?.guard === false) return undefined;
-      const decision = evaluateGuard(input, { planRepo, codeRepo: config?.code_repo });
+      const policy = guardPolicy(config);
+      if (!policy.enabled) return undefined;
+      const decision = evaluateGuard(input, { planRepo, codeRepo: config?.code_repo, allow: policy.allow });
       return decision.allow ? undefined : decision.reason;
     }
     // Code repository: while a story runs (state.json exists) the agent stays inside the workspace.
     const codeRepo = findPlane(start, 'execution-plane');
     if (!codeRepo || !fs.existsSync(path.join(codeRepo, '.trailspec', 'state.json'))) return undefined;
-    if (readTrailspecConfig(codeRepo)?.guard === false) return undefined;
-    const decision = evaluateWorkspaceGuard(input, { workspace: codeRepo });
+    const codePolicy = guardPolicy(readTrailspecConfig(codeRepo));
+    if (!codePolicy.enabled) return undefined;
+    const decision = evaluateWorkspaceGuard(input, { workspace: codeRepo, allow: codePolicy.allow });
     return decision.allow ? undefined : decision.reason;
   } catch {
     return undefined;

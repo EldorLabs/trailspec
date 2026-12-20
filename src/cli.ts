@@ -11,6 +11,7 @@ import { listAdrs, setAdrStatus } from './commands/adr.js';
 import { executeCheckpoint, parseDecisionArg } from './commands/checkpoint.js';
 import { executeAnswer, listBlockingQuestions, readStorySpec } from './commands/answer.js';
 import { executeClose, type CloseStatus } from './commands/close.js';
+import { executeGuard, type GuardAction } from './commands/guard.js';
 import { executeUpdate } from './commands/update.js';
 import { checkPhase, finishStory, phaseStatus, startPhase, type PhaseOutcome } from './commands/phase.js';
 import { runMigrateCleanupFlow } from './commands/migrate-cleanup-flow.js';
@@ -443,6 +444,41 @@ export function buildProgram(): Command {
     .command('status')
     .description(t('Mostra as fases e o estado da execução em andamento'))
     .action(() => emit(phaseStatus()));
+
+  const guardCommand = program
+    .command('guard')
+    .description(t('Gerencia os caminhos extras que o agente pode alterar além do repositório (guard.allow em .trailspec/config.yaml).'));
+  const runGuard = (action: GuardAction, paths: string[] = []): void => {
+    try {
+      const result = executeGuard({ action, paths });
+      if (action === 'list') {
+        console.log(result.enabled ? t('Guarda ativa em {repo}.', { repo: result.repo }) : t('Guarda desligada em {repo} (guard: false).', { repo: result.repo }));
+        if (result.allow.length === 0) console.log(t('Nenhum caminho extra permitido.'));
+        for (const entry of result.allow) console.log(`  ${entry}`);
+        return;
+      }
+      if (result.changed.length === 0) console.log(t('Nada mudou.'));
+      for (const entry of result.changed) console.log(`${action === 'allow' ? '+' : '-'} ${entry}`);
+      if (!result.enabled) console.log(t('Aviso: a guarda está desligada (guard: false); a lista não tem efeito.'));
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exitCode = 1;
+    }
+  };
+  guardCommand
+    .command('allow')
+    .description(t('Permite alterar também estes caminhos (aceita curingas; relativos partem da raiz do repositório)'))
+    .argument('<paths...>', t('Caminhos ou globs, ex: ../shared/** ou docs/*'))
+    .action((paths: string[]) => runGuard('allow', paths));
+  guardCommand
+    .command('remove')
+    .description(t('Remove caminhos extras da lista'))
+    .argument('<paths...>', t('Os mesmos textos usados em allow'))
+    .action((paths: string[]) => runGuard('remove', paths));
+  guardCommand
+    .command('list')
+    .description(t('Mostra a política efetiva da guarda'))
+    .action(() => runGuard('list'));
 
   program
     .command('update')
