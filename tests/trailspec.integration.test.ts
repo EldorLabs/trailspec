@@ -101,7 +101,8 @@ describe('Trailspec MVP Integration Suite', () => {
           planRepo,
           target,
           'skills',
-          ...(target === '.claude' ? ['surveyor', 'SKILL.md'] : ['surveyor.md'])
+          'surveyor',
+          'SKILL.md'
         )),
         `Skill esperada em ${target}/skills/`
       );
@@ -132,9 +133,9 @@ describe('Trailspec MVP Integration Suite', () => {
     assert.ok(codeInit1.detectedStack?.suggestedTestCommands.includes('npm test'));
     assert.ok(codeInit1.detectedStack?.suggestedLintCommands.includes('npm run lint'));
     assert.ok(fs.existsSync(path.join(codeRepo, 'docs', 'arch-changelog.md')));
-    assert.ok(fs.existsSync(path.join(codeRepo, '.agent', 'skills', 'trailblazer.md')));
+    assert.ok(fs.existsSync(path.join(codeRepo, '.agent', 'skills', 'trailblazer', 'SKILL.md')));
     assert.ok(fs.existsSync(path.join(codeRepo, '.claude', 'skills', 'sentinel', 'SKILL.md')));
-    assert.ok(fs.existsSync(path.join(codeRepo, '.opencode', 'skills', 'warden.md')));
+    assert.ok(fs.existsSync(path.join(codeRepo, '.opencode', 'skills', 'warden', 'SKILL.md')));
 
     const agentsContent = fs.readFileSync(path.join(codeRepo, 'AGENTS.md'), 'utf8');
     assert.ok(agentsContent.includes('REGRA-42'));
@@ -614,7 +615,7 @@ describe('Trailspec MVP Integration Suite', () => {
     assert.equal(isGitRepository(emptyPlan), true);
     assert.equal(isGitRepository(emptyCode), true);
     assert.ok(fs.existsSync(path.join(emptyPlan, 'constitution.md')));
-    assert.ok(fs.existsSync(path.join(emptyPlan, '.agent', 'skills', 'scout.md')));
+    assert.ok(fs.existsSync(path.join(emptyPlan, '.agent', 'skills', 'scout', 'SKILL.md')));
     assert.ok(fs.existsSync(path.join(emptyCode, 'docs', 'arch-changelog.md')));
     assert.ok(fs.existsSync(path.join(emptyCode, '.claude', 'skills', 'trailblazer', 'SKILL.md')));
     assert.equal(readTrailspecConfig(emptyCode)?.plan_repo, path.resolve(emptyPlan));
@@ -729,7 +730,7 @@ describe('Trailspec MVP Integration Suite', () => {
     const bootResult = await executeBootstrap({
       codeRepo,
       planRepo,
-      adapter: 'gemini',
+      adapter: 'ide-manual',
       executor: runner,
     });
 
@@ -744,7 +745,7 @@ describe('Trailspec MVP Integration Suite', () => {
 
     // 2. Caso Story Run com CLI ausente
     const storyExecution = await runner.execute({
-      adapter: 'gemini',
+      adapter: 'ide-manual',
       role: 'trailblazer',
       cwd: codeRepo,
       execEffort: 'needs-judgment',
@@ -1010,7 +1011,7 @@ describe('Trailspec MVP Integration Suite', () => {
     });
     assert.deepEqual(initResult.legacyPlanFiles, detectedBefore);
     assert.ok(
-      fs.existsSync(path.join(legacyPlanDir, '.agent', 'skills', 'pathfinder.md')),
+      fs.existsSync(path.join(legacyPlanDir, '.agent', 'skills', 'pathfinder', 'SKILL.md')),
       'Skill pathfinder.md deve ser instalada no Control Plane'
     );
 

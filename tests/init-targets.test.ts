@@ -32,10 +32,12 @@ describe('init gera apenas os arquivos das ferramentas escolhidas', () => {
     assert.deepEqual(readTrailspecConfig(dir)?.targets, ['claude']);
   });
 
-  it('control-plane com só Gemini cria GEMINI.md e não cria CLAUDE.md', () => {
+  it('control-plane com só Antigravity cria AGENTS.md (não GEMINI.md) e não cria CLAUDE.md', () => {
     const dir = tmp();
-    executeInit({ role: 'control-plane', targetDir: dir, targets: ['agent'], adapter: 'gemini' });
-    assert.ok(fs.existsSync(path.join(dir, 'GEMINI.md')));
+    executeInit({ role: 'control-plane', targetDir: dir, targets: ['agent'], adapter: 'agy' });
+    assert.ok(fs.existsSync(path.join(dir, 'AGENTS.md')));
+    assert.ok(!fs.existsSync(path.join(dir, 'GEMINI.md')));
+    assert.ok(fs.existsSync(path.join(dir, '.agent', 'skills', 'navigator', 'SKILL.md')), 'Antigravity only loads <name>/SKILL.md');
     assert.ok(!fs.existsSync(path.join(dir, 'CLAUDE.md')));
     assert.ok(!fs.existsSync(path.join(dir, '.claude')));
   });
@@ -44,10 +46,7 @@ describe('init gera apenas os arquivos das ferramentas escolhidas', () => {
     const dir = tmp();
     executeInit({ role: 'control-plane', targetDir: dir, targets: ['claude', 'opencode'], adapter: 'claude' });
     for (const skillsDir of ['.claude', '.opencode']) {
-      const skill =
-        skillsDir === '.claude'
-          ? path.join(dir, skillsDir, 'skills', 'navigator', 'SKILL.md')
-          : path.join(dir, skillsDir, 'skills', 'navigator.md');
+      const skill = path.join(dir, skillsDir, 'skills', 'navigator', 'SKILL.md');
       assert.ok(fs.existsSync(skill));
       assert.ok(fs.readFileSync(skill, 'utf8').includes('Nunca escreva ou edite código-fonte'));
     }

@@ -664,9 +664,9 @@ export async function executeInteractiveInit(
         let adapterChoice = options.adapter;
         if (!adapterChoice) {
           const rawAdapter = await prompt.ask(
-            t('Adaptador CLI para o Cartographer [gemini/claude/opencode/ide-manual] (padrão: gemini): ')
+            t('Adaptador CLI para o Cartographer [agy/claude/opencode/ide-manual] (padrão: agy): ')
           );
-          const candidate = (rawAdapter.trim().toLowerCase() || 'gemini') as AdapterName;
+          const candidate = (rawAdapter.trim().toLowerCase() || 'agy') as AdapterName;
           if (
             candidate !== 'gemini' &&
             candidate !== 'agy' &&
@@ -729,7 +729,7 @@ export async function executeInteractiveInit(
           const migrateFn = options.runMigratePlan ?? executeMigratePlan;
           const migratePlanResult = await migrateFn({
             planRepo: planDir,
-            adapter: options.adapter ?? 'gemini',
+            adapter: options.adapter ?? 'agy',
           });
           writeLine(
             stdout,
@@ -774,7 +774,7 @@ export async function executeInteractiveInit(
         const migrateFn = options.runMigratePlan ?? executeMigratePlan;
         const migratePlanResult = await migrateFn({
           planRepo: planDir,
-          adapter: options.adapter ?? 'gemini',
+          adapter: options.adapter ?? 'agy',
         });
         writeLine(
           stdout,
@@ -1391,12 +1391,12 @@ export async function executeClackInit(options: {
         const boot = await executeBootstrap({
           codeRepo: codeDir,
           planRepo: planDir,
-          adapter: primaryAdapter ?? 'gemini',
+          adapter: primaryAdapter ?? 'agy',
         });
         bootSpinner.stop(t('Bootstrap concluído.'));
         if (boot.ideHandoff) {
           clack.note(
-            t(`CLI "{v}" não encontrado no terminal.\n`, { v: primaryAdapter ?? 'gemini' }) +
+            t(`CLI "{v}" não encontrado no terminal.\n`, { v: primaryAdapter ?? 'agy' }) +
             `Modo Antigravity IDE ativado!\n` +
             t(`Arquivo de tarefa gerado: {v}\n\n`, { v: boot.bootstrapTaskPath ?? path.join(codeDir, '.trailspec', 'bootstrap-task.md') }) +
             t(`Execute a skill Cartographer diretamente no chat do Antigravity IDE para mapear o sistema.`),
@@ -1421,7 +1421,7 @@ export async function executeClackInit(options: {
   // -------------------------------------------------------------------------
   const legacyPlanFiles = dualResult.planResult.legacyPlanFiles ?? [];
   if (legacyPlanFiles.length > 0) {
-    await offerClackMigratePlan(planDir, legacyPlanFiles, primaryAdapter ?? 'gemini');
+    await offerClackMigratePlan(planDir, legacyPlanFiles, primaryAdapter ?? 'agy');
   }
 
   clack.outro(t('Trailspec pronto! Próximo passo: crie sua primeira história em stories/.'));
@@ -1478,7 +1478,7 @@ async function offerClackRoleRouting(planDir: string, codeDir: string): Promise<
 export async function offerClackMigratePlan(
   planDir: string,
   legacyPlanFiles: string[],
-  adapter: AdapterName = 'gemini'
+  adapter: AdapterName = 'agy'
 ): Promise<MigratePlanResult | null> {
   if (legacyPlanFiles.length === 0) return null;
 

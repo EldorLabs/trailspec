@@ -106,12 +106,6 @@ export function defaultAdapterModels(
   switch (adapter) {
     case 'claude':
       return { mechanical: 'haiku', standard: 'sonnet', 'needs-judgment': 'sonnet' };
-    case 'gemini':
-      return {
-        mechanical: 'gemini-2.5-flash',
-        standard: 'gemini-2.5-flash',
-        'needs-judgment': 'gemini-2.5-pro',
-      };
     default:
       return undefined;
   }
@@ -141,11 +135,8 @@ export function buildAdapterCommand(input: AgentInvocationInput): {
   args: string[];
 } {
   switch (input.adapter) {
-    case 'gemini': {
-      const args = ['-p'];
-      if (input.model) args.push('-m', input.model);
-      return { command: 'gemini', args };
-    }
+    // `gemini` is the legacy name of this adapter: Gemini CLI was replaced by the Antigravity CLI.
+    case 'gemini':
     case 'agy': {
       // Antigravity CLI: `-p` needs the prompt attached (`-p=<text>`) and ignores stdin, so the
       // prompt is added by `executeAgent` (a short pointer to a prompt file; see `usesPromptArg`).
@@ -443,11 +434,11 @@ export class CliAgentExecutor implements AgentExecutor {
 
     // --- Modo Antigravity IDE (Manual) --------------------------------------
     // Ativado APENAS se o usuário escolheu explicitamente 'ide-manual',
-    // OU se usou 'gemini' sem o CLI instalado no terminal.
+    // OU se usou 'agy' (antigo 'gemini') sem o CLI instalado no terminal.
     // NUNCA redireciona 'claude' ou 'opencode' para o Modo IDE!
     const isIdeManual =
       input.adapter === 'ide-manual' ||
-      (input.adapter === 'gemini' && !isBinaryAvailable('gemini'));
+      ((input.adapter === 'agy' || input.adapter === 'gemini') && !isBinaryAvailable('agy'));
 
     if (isIdeManual) {
       const isBootstrap = input.role === 'cartographer' || input.storyId === 'bootstrap';
@@ -545,7 +536,7 @@ export class CliAgentExecutor implements AgentExecutor {
     // CLIs that take the prompt as an argument (not stdin): the prompt goes to a file inside the
     // working repository and the argument only points to it, so size, quotes and newlines never
     // hit the command line limits.
-    const promptViaArg = input.adapter === 'agy';
+    const promptViaArg = input.adapter === 'agy' || input.adapter === 'gemini';
     if (promptViaArg) {
       const promptDir = path.join(input.cwd, '.trailspec', 'prompts');
       fs.mkdirSync(promptDir, { recursive: true });
@@ -689,11 +680,13 @@ export function resolveAdapterName(
     explicit ||
     process.env.TRAILSPEC_ADAPTER ||
     config?.default_adapter ||
-    'gemini'
+    'agy'
   ).toLowerCase();
 
+  // Gemini CLI was replaced by the Antigravity CLI: configs that still say `gemini` run `agy`.
+  if (candidate === 'gemini') return 'agy';
+
   if (
-    candidate === 'gemini' ||
     candidate === 'agy' ||
     candidate === 'claude' ||
     candidate === 'opencode' ||
@@ -703,6 +696,6 @@ export function resolveAdapterName(
     return candidate as AdapterName;
   }
   throw new Error(
-    t(`Adaptador CLI inválido: "{candidate}". Valores suportados: gemini, agy, claude, opencode, ide-manual ou custom:<id> (ferramenta registrada no init).`, { candidate: candidate })
+    t(`Adaptador CLI inválido: "{candidate}". Valores suportados: agy, claude, opencode, ide-manual ou custom:<id> (ferramenta registrada no init).`, { candidate: candidate })
   );
 }

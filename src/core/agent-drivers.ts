@@ -156,23 +156,22 @@ const claudeDriver: AgentDriver = {
 
 const antigravityDriver: AgentDriver = {
   id: 'agent',
-  label: 'Antigravity / Gemini CLI',
-  hint: '.agent/skills/ + GEMINI.md',
+  label: 'Antigravity CLI',
+  hint: '.agent/skills/ + AGENTS.md',
   order: 10,
-  binaries: ['gemini', 'agy'],
-  skills: { dir: '.agent/skills', layout: 'flat' },
+  binaries: ['agy'],
+  // Antigravity only loads skills as <name>/SKILL.md (a flat <name>.md is silently ignored).
+  skills: { dir: '.agent/skills', layout: 'folder' },
   commandsDir: '.agent/workflows',
-  instructionFiles: ['GEMINI.md', 'AGENTS.md'],
-  homeDirs: ['.gemini'],
+  instructionFiles: ['AGENTS.md'],
+  homeDirs: ['.gemini', '.agents'],
   discovery: { agents: [], skills: ['.agent/skills', '.agents/skills'] },
   ownedFiles: [posix(AGY_HOOKS_FILE)],
-  adapters: ['gemini', 'agy', 'ide-manual'],
+  adapters: ['agy', 'gemini', 'ide-manual'],
   executor: (hasBinary) =>
-    hasBinary('gemini')
-      ? { adapter: 'gemini', label: 'Gemini CLI (gemini)', hint: 'executa via CLI gemini -p' }
-      : hasBinary('agy')
-        ? { adapter: 'agy', label: 'Antigravity CLI (agy)', hint: 'executa via CLI agy -p' }
-        : { adapter: 'ide-manual', label: 'Antigravity IDE (ide-manual)', hint: t('sem CLI de execução; roda direto no chat do IDE') },
+    hasBinary('agy')
+      ? { adapter: 'agy', label: 'Antigravity CLI (agy)', hint: 'executa via CLI agy -p' }
+      : { adapter: 'ide-manual', label: 'Antigravity IDE (ide-manual)', hint: t('sem CLI de execução; roda direto no chat do IDE') },
   hooks: {
     flag: 'agy',
     ensure: (repoDir, options) => ({ [posix(AGY_HOOKS_FILE)]: ensureAgyHooks(repoDir, options) }),
@@ -196,7 +195,8 @@ const opencodeDriver: AgentDriver = {
   hint: '.opencode/skills/ + AGENTS.md',
   order: 30,
   binaries: ['opencode'],
-  skills: { dir: '.opencode/skills', layout: 'flat' },
+  // OpenCode only discovers `{skill,skills}/**/SKILL.md`.
+  skills: { dir: '.opencode/skills', layout: 'folder' },
   commandsDir: '.opencode/command',
   instructionFiles: ['AGENTS.md'],
   homeDirs: ['.opencode', '.config/opencode'],

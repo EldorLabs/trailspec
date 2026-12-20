@@ -83,7 +83,7 @@ npm install && npm run build && npm link
 trailspec init
 ```
 
-O `init` detecta as CLIs de agente instaladas (Claude Code, Gemini/Antigravity, OpenCode), deixa tudo desmarcado
+O `init` detecta as CLIs de agente instaladas (Claude Code, Antigravity, OpenCode), deixa tudo desmarcado
 para você escolher e gera arquivos **só** das ferramentas marcadas. Precisa de outra CLI, ou de um fork?
 A opção **Outros** cadastra o binário e a pasta de skills dela.
 
@@ -181,7 +181,7 @@ meu-produto-plan/                  meu-produto-code/
 
 - **Open Knowledge Format** — conhecimento em Markdown + YAML no Git, sem lock-in.
 - **Local-first** — seu planejamento e sua memória ficam na sua máquina.
-- **Agnóstico** — Claude Code, Gemini, OpenCode ou a CLI que você cadastrar.
+- **Agnóstico** — Claude Code, Antigravity, OpenCode ou a CLI que você cadastrar.
 - **Determinístico onde dá** — a IA decide o que precisa de julgamento; o resto é código verificável.
 
 ## Idiomas

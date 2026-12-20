@@ -125,7 +125,7 @@ export function buildProgram(): Command {
     .option('--code-dir <path>', t('Caminho do repositório Execution Plane (setup dual sem interatividade; repetível e aceita curingas como services/* para 1:N)'), (value: string, previous: string[] = []) => [...previous, value])
     .option('--guard-allow <path>', t('Caminho extra que o agente de planejamento pode editar (repetível)'), (value: string, previous: string[] = []) => [...previous, value])
     .option('--dir <path>', t('Diretório alvo (padrão: diretório atual)'))
-    .option('--adapter <adapter>', t('Adaptador CLI padrão: gemini | claude | opencode'))
+    .option('--adapter <adapter>', t('Adaptador CLI padrão: agy | claude | opencode'))
     .option('--targets <list>', t('Alvos de skills separados por vírgula: agent,claude,opencode'))
     .option('--role-agent <papel=agente>', t('Usa um agente seu no lugar do padrão para um papel (repetível), ex: scout=meu-refinador'), (value: string, previous: string[] = []) => [...previous, value])
     .option('--bootstrap', 'Executa trailspec bootstrap ao final do setup dual')
@@ -177,7 +177,7 @@ export function buildProgram(): Command {
             await offerClackMigratePlan(
               result.targetDir,
               result.legacyPlanFiles,
-              adapter ?? 'gemini'
+              adapter ?? 'agy'
             );
           } else {
             console.log(
@@ -251,7 +251,7 @@ export function buildProgram(): Command {
     )
     .option('--code-repo <path>', t('Caminho do repositório Execution Plane (padrão: diretório atual)'))
     .option('--plan-repo <path>', t('Caminho do repositório Control Plane'))
-    .option('--adapter <adapter>', 'Adaptador CLI: gemini | claude | opencode')
+    .option('--adapter <adapter>', 'Adaptador CLI: agy | claude | opencode')
     .option('--model <model>', 'Modelo a usar (sobrescreve .trailspec/config.yaml)')
     .action(async (opts: { codeRepo?: string; planRepo?: string; adapter?: string; model?: string }) => {
       const result = await executeBootstrap({
@@ -671,7 +671,7 @@ export function buildProgram(): Command {
     )
     .argument('<story-path>', t('Pasta da história (ex: stories/001-checkout)'))
     .option('--plan-repo <path>', t('Caminho do repositório Control Plane'))
-    .option('--adapter <adapter>', 'Adaptador CLI: gemini | claude | opencode | ide-manual')
+    .option('--adapter <adapter>', 'Adaptador CLI: agy | claude | opencode | ide-manual')
     .option('--model <model>', 'Modelo a usar (sobrescreve .trailspec/config.yaml)')
     .action(async (storyPath: string, opts: { planRepo?: string; adapter?: string; model?: string }) => {
       const result = await executeRefine({
@@ -691,7 +691,7 @@ export function buildProgram(): Command {
       t('Inventaria documentação legada no Control Plane e normaliza para o padrão Trailspec via skill pathfinder.')
     )
     .option('--plan-repo <path>', t('Caminho do repositório Control Plane'))
-    .option('--adapter <adapter>', 'Adaptador CLI: gemini | claude | opencode | ide-manual')
+    .option('--adapter <adapter>', 'Adaptador CLI: agy | claude | opencode | ide-manual')
     .option('--model <model>', 'Modelo a usar (sobrescreve .trailspec/config.yaml)')
     .option('--restart', 'Ignora o estado salvo e o migration-plan.yaml existente; a IA preenche o contrato novamente')
     .option('--no-promote', t('Não promove sem agente as fases executadas que já seguem o padrão Spec'))
@@ -790,7 +790,7 @@ export function buildProgram(): Command {
     .command('run')
     .description(t('Executa o ciclo completo determinístico de uma história a partir do handoff.yaml.'))
     .argument('<story-path>', t('Caminho da pasta da história ou do arquivo handoff.yaml'))
-    .option('--adapter <adapter>', 'Adaptador CLI: gemini | claude | opencode')
+    .option('--adapter <adapter>', 'Adaptador CLI: agy | claude | opencode')
     .option('--model <model>', 'Modelo a usar (sobrescreve .trailspec/config.yaml)')
     .action(async (storyPath: string, opts: { adapter?: string; model?: string }) => {
       const result = await executeRun({

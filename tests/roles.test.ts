@@ -65,7 +65,7 @@ test('roles use/reset: skills become bridges in every plane the role lives in, u
   assert.equal(used.unknownAgent, false);
   assert.deepEqual(used.applied.map((p) => path.resolve(p)), [path.resolve(f.plan)], 'scout only lives in the plan');
   assert.deepEqual(readTrailspecConfig(f.plan)!.roles, { scout: { agent: 'refinador-negocial', kind: 'subagent' } });
-  for (const file of [scoutPath, path.join(f.plan, '.opencode', 'skills', 'scout.md')]) {
+  for (const file of [scoutPath, path.join(f.plan, '.opencode', 'skills', 'scout', 'SKILL.md')]) {
     const text = fs.readFileSync(file, 'utf8');
     assert.ok(text.includes(ROUTE_MARKER), file);
     assert.match(text, /^---\nname: scout\n/);

@@ -33,7 +33,9 @@ test('built-in drivers keep the layouts the three CLIs expect', () => {
   assert.deepEqual(BUILTIN_DRIVERS.map((d) => d.id), ['agent', 'claude', 'opencode']);
   assert.equal(byId.claude!.skills.layout, 'folder');
   assert.equal(byId.agent!.skills.dir, '.agent/skills');
-  assert.deepEqual(byId.agent!.instructionFiles, ['GEMINI.md', 'AGENTS.md']);
+  assert.deepEqual(byId.agent!.instructionFiles, ['AGENTS.md']);
+  assert.equal(byId.agent!.skills.layout, 'folder', 'Antigravity ignores flat skill files');
+  assert.equal(byId.opencode!.skills.layout, 'folder', 'OpenCode only discovers SKILL.md');
   assert.equal(driverForHookFlag('agy')?.id, 'agent');
   assert.equal(driverForHookFlag('opencode')?.id, 'opencode');
   assert.ok(driverForHookFlag('claude')?.hooks?.ensure);
@@ -144,11 +146,11 @@ test('init flags: --code-dir is repeatable and takes wildcards, --guard-allow to
 test('agy executor: adapter is accepted, command takes the prompt as an argument, driver offers it without gemini', async () => {
   const { buildAdapterCommand, resolveAdapterName } = await import('../src/core/agent-adapter.js');
   assert.equal(resolveAdapterName('agy'), 'agy');
+  assert.equal(resolveAdapterName('gemini'), 'agy', 'legacy name of the Antigravity adapter');
   const built = buildAdapterCommand({ adapter: 'agy', model: 'm' } as never);
   assert.equal(built.command, 'agy');
   assert.deepEqual(built.args, ['--dangerously-skip-permissions', '--model', 'm']);
   const agent = getDriver('agent')!;
   assert.equal(agent.executor?.((bin) => bin === 'agy')?.adapter, 'agy');
-  assert.equal(agent.executor?.((bin) => bin === 'gemini')?.adapter, 'gemini');
   assert.equal(agent.executor?.(() => false)?.adapter, 'ide-manual');
 });
