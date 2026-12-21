@@ -232,8 +232,10 @@ trailspec monitor 001 --json    # the same state as JSON, for other tools
 trailspec monitor --demo        # a made-up story that advances on its own, just to see the screen
 ```
 
-The dashboard shows the story's **flow**, one color per state: yellow = waiting, blue = running, green = done,
-red = failed or in a correction cycle.
+The dashboard shows the story's **flow** as outline-only blocks (no filled backgrounds). The state shows in the color
+and also in the border stroke, so it reads even without color: amber and dashed = waiting, blue and heavy = running,
+green and thin = done, coral and heavy dotted = failed or in a correction cycle. Connectors turn green as each step
+finishes. The Trailspec brand red only appears in the header and highlights.
 
 ```
  Business ref. ──▶ Technical ref. ──▶ Implementation ──┬─▶ phase-1 · api  ✔
@@ -243,9 +245,15 @@ red = failed or in a correction cycle.
                                                                                  └─ Correction ◀───┘
 ```
 
-Below the flow come the summary (phases done, repositories, phases in parallel, subagents, retries), the phase
-list with the current attempt and the recent activity. Keys: `q` quits, `←`/`→` switches story, `o` goes back to
-the overview. On a narrow terminal the flow becomes a vertical list with the same colors.
+Below the flow come the detail panel, the summary (phases done, repositories, phases in parallel, subagents,
+retries), the phase list with the current attempt and the recent activity.
+
+**Interaction.** Move the **mouse** over a block (or use `↑`/`↓`) to see its details: repository, attempt, subagents,
+dependencies, note and the time of the last event. The block gets a double outline and the panel never moves. A
+click pins the block; click again to release. In the overview, clicking a story opens its dashboard. Keys: `q`
+quits, `←`/`→` switches story, `o` goes back to the overview, `Esc` releases the focus. The mouse needs a terminal
+that reports motion (Windows Terminal, iTerm2, kitty, most modern ones); without it the keys do the same. On a
+narrow terminal the flow becomes a vertical list.
 
 **Where the data comes from.** Trailspec writes what it knows by itself: the refinement stage (from the story's
 files) and each phase (`phase start`, `check`, `finish`), into the `.trailspec/events.jsonl` log of the planning

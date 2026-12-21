@@ -233,8 +233,10 @@ trailspec monitor 001 --json    # o mesmo estado em JSON, para outras ferramenta
 trailspec monitor --demo        # uma história de mentira que avança sozinha, só para ver a tela
 ```
 
-O painel mostra o **fluxo** da história, com uma cor por estado: amarelo = aguardando, azul = executando,
-verde = concluída, vermelho = falhou ou em ciclo de correção.
+O painel mostra o **fluxo** da história como blocos só de contorno (sem fundo preenchido). O estado aparece na cor
+e também no traço da borda, então dá para ler até sem cor: âmbar e tracejado = aguardando, azul e grosso =
+executando, verde e fino = concluída, coral e pontilhado grosso = falhou ou em ciclo de correção. Os conectores
+ficam verdes à medida que cada etapa termina. O vermelho da marca Trailspec só aparece no cabeçalho e nos destaques.
 
 ```
  Ref. Negocial ──▶ Ref. Técnico ──▶ Implementação ──┬─▶ phase-1 · api  ✔
@@ -244,9 +246,15 @@ verde = concluída, vermelho = falhou ou em ciclo de correção.
                                                                               └─ Correção ◀────┘
 ```
 
-Abaixo do fluxo vêm o resumo (fases concluídas, repositórios, fases em paralelo, subagentes, retentativas), a
-lista de fases com a tentativa atual e a atividade recente. Teclas: `q` sai, `←`/`→` troca de história, `o` volta à
-visão geral. Se o terminal for estreito, o fluxo vira uma lista vertical com as mesmas cores.
+Abaixo do fluxo vêm o painel de detalhes, o resumo (fases concluídas, repositórios, fases em paralelo, subagentes,
+retentativas), a lista de fases com a tentativa atual e a atividade recente.
+
+**Interação.** Passe o **mouse** sobre um bloco (ou use `↑`/`↓`) para ver os detalhes dele: repositório, tentativa,
+subagentes, dependências, observação e hora do último evento. O bloco ganha contorno duplo e o painel não pula de
+lugar. Um clique fixa o bloco; clicar de novo solta. Na visão geral, clicar numa história abre o painel dela. Teclas:
+`q` sai, `←`/`→` troca de história, `o` volta à visão geral, `Esc` solta o foco. O mouse precisa de um terminal que
+reporte movimento (Windows Terminal, iTerm2, kitty, a maioria dos modernos); sem isso, as teclas fazem o mesmo.
+Se o terminal for estreito, o fluxo vira uma lista vertical.
 
 **De onde vêm os dados.** O Trailspec escreve sozinho o que ele sabe: o estágio do refinamento (pelos arquivos da
 história) e cada fase (`phase start`, `check`, `finish`), no log `.trailspec/events.jsonl` do repositório de

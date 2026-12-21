@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { t } from './i18n.js';
 import { readEvents, type EventStatus, type TrailspecEvent } from './events.js';
 import { parseAndValidateHandoff } from './handoff-validator.js';
 import { detectStoryStatus, listStories } from './story-stage.js';
@@ -18,6 +19,8 @@ export interface FlowPhase {
   max?: number;
   note?: string;
   dependsOn: string[];
+  /** When the last event about this phase happened. */
+  updatedAt?: string;
 }
 
 export interface FlowStage {
@@ -27,6 +30,7 @@ export interface FlowStage {
   /** False when nobody reported it: the node is drawn dimmed, as "not started". */
   reported: boolean;
   note?: string;
+  updatedAt?: string;
 }
 
 export interface StoryFlow {
@@ -36,6 +40,8 @@ export interface StoryFlow {
   shortId: string;
   title: string;
   business: NodeState;
+  /** Short remark shown on hover (e.g. open blocking questions). */
+  businessNote?: string;
   technical: NodeState;
   implementation: NodeState;
   phases: FlowPhase[];
@@ -66,6 +72,7 @@ function stage(id: FlowStage['id'], events: TrailspecEvent[], fallback?: NodeSta
     state: last?.status ?? fallback ?? 'waiting',
     reported: last !== undefined || fallback !== undefined,
     ...(last?.note ? { note: last.note } : {}),
+    ...(last ? { updatedAt: last.ts } : {}),
   };
 }
 
@@ -95,6 +102,7 @@ export function buildStoryFlow(planRepo: string, storyDir: string): StoryFlow {
       ...(e?.max !== undefined ? { max: e.max } : {}),
       ...(e?.note ? { note: e.note } : {}),
       dependsOn: p.depends_on ?? [],
+      ...(e ? { updatedAt: e.ts } : {}),
     };
   });
 
@@ -130,6 +138,7 @@ export function buildStoryFlow(planRepo: string, storyDir: string): StoryFlow {
     shortId,
     title: status.title ?? status.id.replace(/^\d+-/, '').replace(/-/g, ' '),
     business,
+    ...(status.blockingQuestions > 0 ? { businessNote: t('{n} pergunta(s) bloqueante(s) aberta(s)', { n: status.blockingQuestions }) } : {}),
     technical,
     implementation,
     phases,

@@ -2,29 +2,85 @@ import { t } from './i18n.js';
 import type { FlowPhase, FlowStage, NodeState, StoryFlow } from './monitor.js';
 
 /**
- * Terminal rendering of the story dashboard: a flow diagram (boxes and arrows, colored by state) with
- * the phase list and the latest activity below. Pure functions: the caller decides color and width.
+ * Terminal rendering of the story dashboard. No filled backgrounds: every block is an outline whose
+ * color AND line style tell the state (so it also reads without color):
+ *   waiting  amber  dashed      running  sky blue  heavy      done  emerald  thin      failed  coral  heavy dotted
+ * The Trailspec brand red is used only for the chrome (mark, title, accents), never for a state.
+ * Functions are pure: the caller passes the color level (0 none, 1 = 256 colors, 2 = truecolor).
  */
+export type Level = 0 | 1 | 2;
+type RGB = [number, number, number];
+
 interface Style {
-  fg?: number;
-  bg?: number;
+  fg?: RGB;
   bold?: boolean;
+  dim?: boolean;
+  underline?: boolean;
+  /** Only for the tiny count badge. */
+  bg?: RGB;
 }
 interface Cell {
   ch: string;
   style: Style;
 }
 
+export interface Hit {
+  id: string;
+  x0: number;
+  y0: number;
+  /** Exclusive. */
+  x1: number;
+  y1: number;
+}
+export interface Rendered {
+  lines: string[];
+  hits: Hit[];
+}
+
 const GLYPH: Record<NodeState, string> = { waiting: '◌', running: '●', done: '✔', failed: '✖' };
-// 256-color palette: yellow = waiting, blue = running, green = done, red = failed / in correction.
-const PALETTE: Record<NodeState, { fg: number; bg: number }> = {
-  waiting: { fg: 220, bg: 58 },
-  running: { fg: 39, bg: 24 },
-  done: { fg: 41, bg: 22 },
-  failed: { fg: 203, bg: 52 },
+const COLOR: Record<NodeState, RGB> = {
+  waiting: [245, 185, 66],
+  running: [76, 201, 240],
+  done: [46, 194, 126],
+  failed: [255, 107, 129],
 };
-const MUTED: Style = { fg: 245 };
-const TEXT = 252;
+const BRAND_DEEP: RGB = [0x8e, 0x1a, 0x31];
+const BRAND_MID: RGB = [0xb8, 0x21, 0x3d];
+const BRAND_LIGHT: RGB = [0xd4, 0x2c, 0x49];
+const MUTED: RGB = [122, 122, 130];
+const LINE: RGB = [88, 88, 98];
+
+type Border = { tl: string; tr: string; bl: string; br: string; h: string; v: string };
+const BORDERS: Record<'done' | 'waiting' | 'running' | 'failed' | 'focus' | 'muted', Border> = {
+  done: { tl: '╭', tr: '╮', bl: '╰', br: '╯', h: '─', v: '│' },
+  waiting: { tl: '╭', tr: '╮', bl: '╰', br: '╯', h: '╌', v: '┆' },
+  running: { tl: '┏', tr: '┓', bl: '┗', br: '┛', h: '━', v: '┃' },
+  failed: { tl: '┏', tr: '┓', bl: '┗', br: '┛', h: '┅', v: '┇' },
+  focus: { tl: '╔', tr: '╗', bl: '╚', br: '╝', h: '═', v: '║' },
+  muted: { tl: '╭', tr: '╮', bl: '╰', br: '╯', h: '╌', v: '┆' },
+};
+
+function to256([r, g, b]: RGB): number {
+  const c = (v: number): number => Math.round((v / 255) * 5);
+  return 16 + 36 * c(r) + 6 * c(g) + c(b);
+}
+
+function sgr(style: Style, level: Level): string {
+  if (level === 0) return '';
+  const parts: string[] = [];
+  if (style.bold) parts.push('1');
+  if (style.dim) parts.push('2');
+  if (style.underline) parts.push('4');
+  const col = (rgb: RGB, base: 38 | 48): string => (level === 2 ? `${base};2;${rgb[0]};${rgb[1]};${rgb[2]}` : `${base};5;${to256(rgb)}`);
+  if (style.fg) parts.push(col(style.fg, 38));
+  if (style.bg) parts.push(col(style.bg, 48));
+  return parts.length === 0 ? '' : `\u001b[${parts.join(';')}m`;
+}
+
+function paint(text: string, style: Style, level: Level): string {
+  const code = sgr(style, level);
+  return code === '' ? text : `${code}${text}\u001b[0m`;
+}
 
 class Canvas {
   readonly rows: Cell[][] = [];
@@ -38,33 +94,25 @@ class Canvas {
       if (x + i >= 0 && x + i < this.width) row[x + i] = { ch, style };
     });
   }
-  char(x: number, y: number): string {
-    return this.rows[y]?.[x]?.ch ?? ' ';
-  }
-  lines(color: boolean): string[] {
+  lines(level: Level): string[] {
     return this.rows.map((row) => {
+      let end = row.length;
+      while (end > 0 && row[end - 1]!.ch === ' ') end--;
       let out = '';
       let current = '';
-      for (const cell of row) {
-        const code = color ? sgr(cell.style) : '';
+      for (let i = 0; i < end; i++) {
+        const cell = row[i]!;
+        const code = sgr(cell.style, level);
         if (code !== current) {
-          out += code === '' ? '\u001b[0m' : `${current === '' ? '' : '\u001b[0m'}${code}`;
+          out += current !== '' ? '\u001b[0m' : '';
+          out += code;
           current = code;
         }
         out += cell.ch;
       }
-      if (current !== '') out += '\u001b[0m';
-      return color ? out.replace(/(\u001b\[0m)? +$/, '$1').trimEnd() : out.trimEnd();
+      return current !== '' ? `${out}\u001b[0m` : out;
     });
   }
-}
-
-function sgr(style: Style): string {
-  const parts: string[] = [];
-  if (style.bold) parts.push('1');
-  if (style.fg !== undefined) parts.push(`38;5;${style.fg}`);
-  if (style.bg !== undefined) parts.push(`48;5;${style.bg}`);
-  return parts.length === 0 ? '' : `\u001b[${parts.join(';')}m`;
 }
 
 /** Corner/junction character for a point where lines go up/down/left/right. */
@@ -77,66 +125,65 @@ function junction(u: boolean, d: boolean, l: boolean, r: boolean): string {
 }
 
 interface BoxSpec {
+  id: string;
   label: string;
   state: NodeState;
-  /** Drawn dimmed, as "nobody reported this yet". */
+  /** Drawn grey and dashed, as "nobody reported this yet". */
   muted?: boolean;
   badge?: number;
   attempt?: string;
+  focus?: boolean;
 }
 
-function boxWidth(spec: BoxSpec): number {
-  return [...spec.label].length + 6;
-}
+const boxWidth = (spec: BoxSpec): number => [...spec.label].length + 6;
 
 function drawBox(c: Canvas, x: number, y: number, w: number, spec: BoxSpec): void {
-  const pal = PALETTE[spec.state];
-  const border: Style = spec.muted ? MUTED : { fg: pal.fg, bg: pal.bg };
-  const inner: Style = spec.muted ? MUTED : { fg: TEXT, bg: pal.bg };
-  c.put(x, y, `╭${'─'.repeat(w - 2)}╮`, border);
-  c.put(x, y + 2, `╰${'─'.repeat(w - 2)}╯`, border);
-  c.put(x, y + 1, `│${' '.repeat(w - 2)}│`, border);
-  const text = `${GLYPH[spec.state]} ${spec.label}`;
+  const color = spec.muted ? MUTED : COLOR[spec.state];
+  const b = spec.focus ? BORDERS.focus : spec.muted ? BORDERS.muted : BORDERS[spec.state];
+  const edge: Style = { fg: color, ...(spec.focus ? { bold: true } : {}) };
+  c.put(x, y, `${b.tl}${b.h.repeat(w - 2)}${b.tr}`, edge);
+  c.put(x, y + 1, b.v, edge);
+  c.put(x + w - 1, y + 1, b.v, edge);
+  c.put(x, y + 2, `${b.bl}${b.h.repeat(w - 2)}${b.br}`, edge);
+  const glyph = spec.muted ? '◌' : GLYPH[spec.state];
+  const text = `${glyph} ${spec.label}`;
   const start = x + 1 + Math.max(1, Math.floor((w - 2 - [...text].length) / 2));
-  c.put(x + 1, y + 1, ' '.repeat(w - 2), inner);
-  c.put(start, y + 1, text, { ...inner, ...(spec.muted ? {} : { bold: spec.state === 'running' }) });
+  c.put(start, y + 1, glyph, { fg: color, bold: true });
+  c.put(start + 2, y + 1, spec.label, spec.muted ? { fg: MUTED } : { bold: spec.state === 'running' || spec.focus === true });
   if (spec.badge !== undefined && spec.badge > 0 && !spec.muted) {
     const tag = ` ×${spec.badge} `;
-    c.put(x + w - 1 - [...tag].length, y, tag, { fg: 16, bg: pal.fg, bold: true });
+    c.put(x + w - 1 - [...tag].length, y, tag, { fg: [20, 20, 24], bg: color, bold: true });
   }
-  if (spec.attempt && !spec.muted) c.put(x + 2, y, ` ${spec.attempt} `, { fg: pal.fg, bg: pal.bg });
+  if (spec.attempt && !spec.muted) c.put(x + 2, y, ` ${spec.attempt} `, { fg: color, bold: true });
 }
 
 const phaseLabel = (p: FlowPhase): string => (p.repo ? `${p.id} · ${p.repo}` : p.id);
 
-function stageSpec(label: string, s: FlowStage | undefined, state: NodeState): BoxSpec {
-  return { label, state, muted: s !== undefined && !s.reported };
+/** Focusable blocks, in reading order (for ↑/↓). */
+export function nodeIds(flow: StoryFlow): string[] {
+  return ['business', 'technical', 'implementation', ...flow.phases.map((p) => p.id), 'docs', 'pr', 'correction', 'end'];
 }
 
-/** The flow diagram as lines of text (colored when `color`), or `undefined` when it does not fit `width`. */
-export function renderFlow(flow: StoryFlow, options: { width: number; color: boolean }): string[] | undefined {
-  return drawFlow(flow, options, false) ?? drawFlow(flow, options, true);
-}
-
-function drawFlow(flow: StoryFlow, options: { width: number; color: boolean }, compact: boolean): string[] | undefined {
+function drawFlow(flow: StoryFlow, options: { width: number; level: Level; focus?: string | undefined }, compact: boolean): Rendered | undefined {
   const phases = flow.phases;
   const n = Math.max(1, phases.length);
+  const focus = options.focus;
   const labels = compact
     ? { neg: t('Negócio'), tec: t('Técnico'), impl: t('Impl.'), docs: t('Docs'), pr: t('PR'), end: t('FIM') }
     : { neg: t('Ref. Negocial'), tec: t('Ref. Técnico'), impl: t('Implementação'), docs: t('Documentação'), pr: t('PR'), end: t('FIM') };
-  const neg: BoxSpec = { label: labels.neg, state: flow.business };
-  const tec: BoxSpec = { label: labels.tec, state: flow.technical };
-  const impl: BoxSpec = { label: labels.impl, state: flow.implementation };
-  const docs = stageSpec(labels.docs, flow.docs, flow.docs.state);
-  const pr = stageSpec(labels.pr, flow.pr, flow.pr.state);
-  const end: BoxSpec = { label: labels.end, state: flow.end, muted: flow.end !== 'done' };
-
-  const phaseSpecs: BoxSpec[] = phases.map((p) => ({
-    label: phaseLabel(p),
-    state: p.state,
-    ...(p.agents !== undefined && p.agents > 1 ? { badge: p.agents } : {}),
-    ...(p.state === 'failed' && p.attempt !== undefined && p.max ? { attempt: `${p.attempt}/${p.max}` } : {}),
-  }));
+  const spec = (id: string, label: string, state: NodeState, extra: Partial<BoxSpec> = {}): BoxSpec => ({ id, label, state, focus: focus === id, ...extra });
+  const neg = spec('business', labels.neg, flow.business);
+  const tec = spec('technical', labels.tec, flow.technical);
+  const impl = spec('implementation', labels.impl, flow.implementation);
+  const docs = spec('docs', labels.docs, flow.docs.state, { muted: !flow.docs.reported });
+  const pr = spec('pr', labels.pr, flow.pr.state, { muted: !flow.pr.reported });
+  const end = spec('end', labels.end, flow.end, { muted: flow.end !== 'done' });
+  const phaseSpecs = phases.map((p) =>
+    spec(p.id, phaseLabel(p), p.state, {
+      ...(p.agents !== undefined && p.agents > 1 ? { badge: p.agents } : {}),
+      ...(p.state === 'failed' && p.attempt !== undefined && p.max ? { attempt: `${p.attempt}/${p.max}` } : {}),
+    })
+  );
   const phaseW = phases.length === 0 ? 0 : Math.max(...phaseSpecs.map(boxWidth));
 
   const GAP = compact ? 3 : 4;
@@ -158,68 +205,75 @@ function drawFlow(flow: StoryFlow, options: { width: number; color: boolean }, c
   const yc = Math.floor(stackH / 2);
   const height = Math.max(stackH, yc + 4);
   const c = new Canvas(total, height);
-  const line: Style = { fg: 244 };
+  const hits: Hit[] = [];
   const mainY = yc - 1;
-
-  drawBox(c, x.neg, mainY, boxWidth(neg), neg);
-  drawBox(c, x.tec, mainY, boxWidth(tec), tec);
-  drawBox(c, x.impl, mainY, boxWidth(impl), impl);
-  const arrow = (from: number, to: number, y: number): void => {
-    c.put(from, y, `${'─'.repeat(Math.max(0, to - from - 1))}▶`, line);
+  const box = (x0: number, y0: number, w: number, s: BoxSpec): void => {
+    drawBox(c, x0, y0, w, s);
+    hits.push({ id: s.id, x0, y0, x1: x0 + w, y1: y0 + 3 });
   };
-  arrow(x.neg + boxWidth(neg), x.tec, yc);
-  arrow(x.tec + boxWidth(tec), x.impl, yc);
+  // Lines take the color of the block they leave: green once it is done, grey before that.
+  const wire = (state: NodeState): Style => (state === 'done' ? { fg: COLOR.done } : { fg: LINE });
+  const arrow = (from: number, to: number, y: number, state: NodeState): void => {
+    c.put(from, y, `${'─'.repeat(Math.max(0, to - from - 1))}▶`, wire(state));
+  };
 
-  // fan-out from "Implementação" to the phases, and the merge into "Documentação"
+  box(x.neg, mainY, boxWidth(neg), neg);
+  box(x.tec, mainY, boxWidth(tec), tec);
+  box(x.impl, mainY, boxWidth(impl), impl);
+  arrow(x.neg + boxWidth(neg), x.tec, yc, flow.business);
+  arrow(x.tec + boxWidth(tec), x.impl, yc, flow.technical);
+
   const mids = phases.map((_, i) => 1 + i * 3);
   const barF = x.fan + 2;
   const barM = x.merge + 2;
   if (phases.length === 0) {
-    arrow(x.fan, x.docs, yc);
+    arrow(x.fan, x.docs, yc, flow.implementation);
   } else {
     phases.forEach((p, i) => {
-      const y = i * 3;
-      drawBox(c, x.ph, y, phaseW, phaseSpecs[i]!);
-      c.put(barF + 1, mids[i]!, `─▶`, line);
-      c.put(x.ph + phaseW, mids[i]!, '──', line);
+      box(x.ph, i * 3, phaseW, phaseSpecs[i]!);
+      c.put(barF + 1, mids[i]!, '─▶', wire(flow.technical));
+      c.put(x.ph + phaseW, mids[i]!, '──', wire(p.state));
     });
-    c.put(x.fan, yc, '──', line);
+    c.put(x.fan, yc, '──', wire(flow.technical));
     const first = mids[0]!;
     const last = mids[mids.length - 1]!;
     for (let y = first; y <= last; y++) {
       const isMid = mids.includes(y);
-      const u = y > first;
-      const d = y < last;
-      c.put(barF, y, junction(u, d, y === yc, isMid), line);
-      c.put(barM, y, junction(u, d, isMid, y === yc), line);
+      c.put(barF, y, junction(y > first, y < last, y === yc, isMid), { fg: LINE });
+      c.put(barM, y, junction(y > first, y < last, isMid, y === yc), { fg: LINE });
     }
-    if (yc < first || yc > last) {
-      c.put(barF, yc, '─', line);
-    }
-    c.put(x.merge + 2 + 1, yc, `${'─'.repeat(MERGE - 4)}▶`, line);
+    if (yc < first || yc > last) c.put(barF, yc, '─', { fg: LINE });
+    c.put(barM + 1, yc, `${'─'.repeat(MERGE - 4)}▶`, wire(flow.implementation));
   }
-  drawBox(c, x.docs, mainY, boxWidth(docs), docs);
-  drawBox(c, x.pr, mainY, boxWidth(pr), pr);
-  drawBox(c, x.end, mainY, boxWidth(end), end);
-  arrow(x.docs + boxWidth(docs), x.pr, yc);
-  arrow(x.pr + boxWidth(pr), x.end, yc);
+  box(x.docs, mainY, boxWidth(docs), docs);
+  box(x.pr, mainY, boxWidth(pr), pr);
+  box(x.end, mainY, boxWidth(end), end);
+  arrow(x.docs + boxWidth(docs), x.pr, yc, flow.docs.state);
+  arrow(x.pr + boxWidth(pr), x.end, yc, flow.pr.state);
 
-  // correction loop: PR -> Correção -> Documentação (back to the start of the delivery)
+  // Correction loop: PR -> Correção -> back to Documentação.
   const dCenter = x.docs + Math.floor(boxWidth(docs) / 2);
   const pCenter = x.pr + Math.floor(boxWidth(pr) / 2);
   const cy = mainY + 3;
   const corr = flow.correction;
   const muted = !corr.reported;
-  const cStyle: Style = muted ? MUTED : { fg: PALETTE[corr.state].fg };
+  const cColor = muted ? MUTED : COLOR[corr.state];
+  const cStyle: Style = { fg: cColor, ...(focus === 'correction' ? { bold: true } : {}) };
   c.put(dCenter, cy, '▲', cStyle);
   c.put(pCenter, cy, '│', cStyle);
   const span = pCenter - dCenter - 1;
-  let text = ` ${muted ? '◌' : GLYPH[corr.state]} ${t('Correção')}${corr.note && !muted ? `: ${corr.note}` : ''} `;
+  let text = ` ${muted ? '◌' : GLYPH[corr.state]} ${t('Correção')} `;
   if ([...text].length > span) text = `${[...text].slice(0, Math.max(0, span - 2)).join('').trimEnd()}… `;
-  c.put(dCenter, cy + 1, `└${'─'.repeat(pCenter - dCenter - 1)}┘`, cStyle);
-  const at = dCenter + 1 + Math.max(0, Math.floor((pCenter - dCenter - 1 - [...text].length) / 2));
-  c.put(at, cy + 1, text, muted ? MUTED : { fg: TEXT, bg: PALETTE[corr.state].bg, bold: corr.state === 'failed' });
-  return c.lines(options.color);
+  c.put(dCenter, cy + 1, `╰${'─'.repeat(pCenter - dCenter - 1)}╯`, cStyle);
+  const at = dCenter + 1 + Math.max(0, Math.floor((span - [...text].length) / 2));
+  c.put(at, cy + 1, text, { fg: cColor, bold: corr.state === 'failed' && !muted, ...(focus === 'correction' ? { underline: true } : {}) });
+  hits.push({ id: 'correction', x0: dCenter, y0: cy, x1: pCenter + 1, y1: cy + 2 });
+  return { lines: c.lines(options.level), hits };
+}
+
+/** The flow diagram with its clickable areas, or `undefined` when it does not fit `width` (try the list instead). */
+export function renderFlow(flow: StoryFlow, options: { width: number; level: Level; focus?: string | undefined }): Rendered | undefined {
+  return drawFlow(flow, options, false) ?? drawFlow(flow, options, true);
 }
 
 const STATE_TEXT = (): Record<NodeState, string> => ({
@@ -229,30 +283,32 @@ const STATE_TEXT = (): Record<NodeState, string> => ({
   failed: t('falhou / em correção'),
 });
 
-function paint(text: string, state: NodeState, color: boolean): string {
-  return color ? `\u001b[38;5;${PALETTE[state].fg}m${text}\u001b[0m` : text;
-}
+const tint = (text: string, state: NodeState, level: Level, extra: Style = {}): string => paint(text, { fg: COLOR[state], ...extra }, level);
+const faint = (text: string, level: Level): string => paint(text, { fg: MUTED }, level);
 
-function dimText(text: string, color: boolean): string {
-  return color ? `\u001b[38;5;245m${text}\u001b[0m` : text;
-}
-
-/** Vertical fallback for narrow terminals: one line per node. */
-function renderFlowList(flow: StoryFlow, color: boolean): string[] {
-  const rows: Array<[string, NodeState, boolean]> = [
-    [t('Ref. Negocial'), flow.business, false],
-    [t('Ref. Técnico'), flow.technical, false],
-    [t('Implementação'), flow.implementation, false],
-    ...flow.phases.map((p): [string, NodeState, boolean] => [`  ${phaseLabel(p)}${p.agents && p.agents > 1 ? ` ×${p.agents}` : ''}`, p.state, false]),
-    [t('Documentação'), flow.docs.state, !flow.docs.reported],
-    [t('PR'), flow.pr.state, !flow.pr.reported],
-    ...(flow.correction.reported ? [[t('Correção'), flow.correction.state, false] as [string, NodeState, boolean]] : []),
-    [t('FIM'), flow.end, flow.end !== 'done'],
+/** Vertical fallback for narrow terminals: one line per block. */
+function flowList(flow: StoryFlow, level: Level, focus?: string): Rendered {
+  const rows: Array<{ id: string; label: string; state: NodeState; muted: boolean }> = [
+    { id: 'business', label: t('Ref. Negocial'), state: flow.business, muted: false },
+    { id: 'technical', label: t('Ref. Técnico'), state: flow.technical, muted: false },
+    { id: 'implementation', label: t('Implementação'), state: flow.implementation, muted: false },
+    ...flow.phases.map((p) => ({ id: p.id, label: `  ${phaseLabel(p)}${p.agents && p.agents > 1 ? ` ×${p.agents}` : ''}`, state: p.state, muted: false })),
+    { id: 'docs', label: t('Documentação'), state: flow.docs.state, muted: !flow.docs.reported },
+    { id: 'pr', label: t('PR'), state: flow.pr.state, muted: !flow.pr.reported },
+    ...(flow.correction.reported ? [{ id: 'correction', label: t('Correção'), state: flow.correction.state, muted: false }] : []),
+    { id: 'end', label: t('FIM'), state: flow.end, muted: flow.end !== 'done' },
   ];
-  return rows.map(([label, state, muted]) => (muted ? dimText(`◌ ${label}`, color) : paint(`${GLYPH[state]} ${label}`, state, color)));
+  const hits: Hit[] = [];
+  const lines = rows.map((r, i) => {
+    hits.push({ id: r.id, x0: 0, y0: i, x1: 80, y1: i + 1 });
+    const mark = focus === r.id ? '▸ ' : '  ';
+    return r.muted ? faint(`${mark}◌ ${r.label}`, level) : `${mark}${tint(GLYPH[r.state], r.state, level, { bold: true })} ${paint(r.label, { bold: focus === r.id }, level)}`;
+  });
+  return { lines, hits };
 }
 
-function clock(iso: string): string {
+function clock(iso: string | undefined): string {
+  if (!iso) return '';
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '' : d.toTimeString().slice(0, 8);
 }
@@ -264,39 +320,116 @@ function overall(flow: StoryFlow): { text: string; state: NodeState } {
   return { text: t('aguardando'), state: 'waiting' };
 }
 
-export interface DashboardOptions {
-  width: number;
-  color: boolean;
-  /** Footer with the keys (live mode only). */
-  footer?: string;
+/** What the detail panel says about a block (hover, click or ↑/↓). Up to three lines, plain text. */
+export function describeNode(flow: StoryFlow, id: string | undefined): string[] {
+  const names = STATE_TEXT();
+  if (!id) return [t('Passe o mouse (ou use ↑/↓) sobre um bloco para ver os detalhes.')];
+  const phase = flow.phases.find((p) => p.id === id);
+  if (phase) {
+    const bits = [
+      phase.repo ? `${t('repositório')} ${phase.repo}` : '',
+      names[phase.state],
+      phase.attempt !== undefined && phase.state !== 'waiting' ? `${t('tentativa')} ${phase.attempt}${phase.max ? `/${phase.max}` : ''}` : '',
+      phase.agents && phase.agents > 1 ? `${phase.agents} ${t('subagentes')}` : '',
+    ].filter(Boolean);
+    return [
+      `${phase.id} · ${phase.name}`,
+      bits.join(' · '),
+      [phase.dependsOn.length > 0 ? `${t('depende de')} ${phase.dependsOn.join(', ')}` : '', phase.note ?? '', phase.updatedAt ? `${t('último evento')} ${clock(phase.updatedAt)}` : ''].filter(Boolean).join(' · '),
+    ];
+  }
+  const stage = (label: string, s: FlowStage): string[] => [
+    label,
+    s.reported ? names[s.state] : t('ainda não informado (use `trailspec event`)'),
+    [s.note ?? '', s.updatedAt ? `${t('último evento')} ${clock(s.updatedAt)}` : ''].filter(Boolean).join(' · '),
+  ];
+  switch (id) {
+    case 'business':
+      return [t('Refinamento negocial'), names[flow.business], flow.businessNote ?? ''];
+    case 'technical':
+      return [t('Refinamento técnico'), names[flow.technical], ''];
+    case 'implementation': {
+      const done = flow.phases.filter((p) => p.state === 'done').length;
+      return [t('Implementação'), `${done}/${flow.phases.length} ${t('fases')} · ${names[flow.implementation]}`, flow.repos.length > 0 ? `${t('repositórios')} ${flow.repos.join(', ')}` : ''];
+    }
+    case 'docs':
+      return stage(t('Documentação'), flow.docs);
+    case 'pr':
+      return stage(t('PR'), flow.pr);
+    case 'correction':
+      return stage(t('Correção'), flow.correction);
+    case 'end':
+      return [t('FIM'), flow.end === 'done' ? t('história entregue') : t('a história ainda não terminou'), ''];
+    default:
+      return [id, '', ''];
+  }
 }
 
-/** The whole dashboard of one story. */
-export function renderDashboard(flow: StoryFlow, options: DashboardOptions): string[] {
-  const { color } = options;
-  const out: string[] = [];
+export interface DashboardOptions {
+  width: number;
+  level: Level;
+  /** Block under the mouse / selected with the keyboard. */
+  focus?: string | undefined;
+  footer?: string | undefined;
+}
+
+function rule(width: number, level: Level): string {
+  const w = Math.max(10, Math.min(width, 140));
+  if (level !== 2) return paint('─'.repeat(w), { fg: LINE }, level);
+  return [...'─'.repeat(w)].map((ch, i) => {
+    const p = i / (w - 1);
+    const mix = (a: number, b: number): number => Math.round(a + (b - a) * p);
+    return paint(ch, { fg: [mix(BRAND_DEEP[0], LINE[0]), mix(BRAND_DEEP[1], LINE[1]), mix(BRAND_DEEP[2], LINE[2])] }, level);
+  }).join('');
+}
+
+function brandMark(level: Level): string {
+  return `${paint('●', { fg: BRAND_DEEP }, level)}${paint('──', { fg: BRAND_MID }, level)}${paint('●', { fg: BRAND_MID }, level)}${paint('──', { fg: BRAND_MID }, level)}${paint('◆', { fg: BRAND_LIGHT }, level)}`;
+}
+
+/** The whole dashboard of one story, with the clickable areas in screen coordinates. */
+export function layoutDashboard(flow: StoryFlow, options: DashboardOptions): Rendered {
+  const { level } = options;
+  const lines: string[] = [];
+  const hits: Hit[] = [];
   const state = overall(flow);
-  const head = `${color ? '\u001b[1m' : ''}TRAILSPEC${color ? '\u001b[0m' : ''} · ${flow.shortId} ${flow.title}`;
-  out.push(`${head}   ${paint(`${GLYPH[state.state]} ${state.text}`, state.state, color)}`);
-  out.push('');
-  out.push(...(renderFlow(flow, { width: options.width, color }) ?? renderFlowList(flow, color)));
-  out.push('');
+  lines.push(`${brandMark(level)}  ${paint('trailspec', { fg: BRAND_LIGHT, bold: true }, level)}  ${paint(`${flow.shortId} · ${flow.title}`, { bold: true }, level)}   ${tint(`${GLYPH[state.state]} ${state.text}`, state.state, level, { bold: true })}`);
+  lines.push(rule(options.width, level));
+  lines.push('');
+
+  const flowOptions = { width: options.width, level, focus: options.focus };
+  const drawn = renderFlow(flow, flowOptions) ?? flowList(flow, level, options.focus);
+  const top = lines.length;
+  lines.push(...drawn.lines);
+  for (const h of drawn.hits) hits.push({ ...h, y0: h.y0 + top, y1: h.y1 + top });
+  lines.push('');
+
+  // detail panel: always three lines so the screen does not jump when the mouse moves
+  const detail = describeNode(flow, options.focus);
+  lines.push(options.focus ? paint(detail[0] ?? '', { bold: true, fg: BRAND_LIGHT }, level) : faint(detail[0] ?? '', level));
+  lines.push(detail[1] ?? '');
+  lines.push(faint(detail[2] ?? '', level));
+  lines.push('');
 
   const done = flow.phases.filter((p) => p.state === 'done').length;
   const retries = flow.phases.reduce((sum, p) => sum + Math.max(0, (p.attempt ?? 1) - 1), 0);
   const subagents = flow.phases.filter((p) => p.state === 'running').reduce((sum, p) => sum + (p.agents ?? 1), 0);
-  out.push(
+  const total = flow.phases.length;
+  const filled = total === 0 ? 0 : Math.round((done / total) * 12);
+  const bar = `${tint('█'.repeat(filled), 'done', level)}${faint('░'.repeat(12 - filled), level)}`;
+  const sep = faint('  │  ', level);
+  lines.push(
     [
-      `${t('fases')} ${done}/${flow.phases.length}`,
+      `${bar} ${done}/${total} ${t('fases')}`,
       `${t('repositórios')} ${flow.repos.length > 0 ? flow.repos.join(', ') : '-'}`,
-      `${t('fases em paralelo')} ${flow.parallel}`,
+      `${t('em paralelo')} ${flow.parallel}`,
       `${t('subagentes')} ${subagents}`,
       `${t('retentativas')} ${retries}`,
-    ].join('   ·   ')
+    ].join(sep)
   );
 
   if (flow.phases.length > 0) {
-    out.push('');
+    lines.push('');
     const names = STATE_TEXT();
     const width = Math.max(...flow.phases.map((p) => phaseLabel(p).length));
     for (const p of flow.phases) {
@@ -306,37 +439,56 @@ export function renderDashboard(flow: StoryFlow, options: DashboardOptions): str
         p.state === 'waiting' && p.dependsOn.length > 0 ? `${t('espera')} ${p.dependsOn.join(', ')}` : '',
         p.note ?? '',
       ].filter(Boolean).join(' · ');
-      out.push(`${paint(GLYPH[p.state], p.state, color)} ${phaseLabel(p).padEnd(width)}  ${p.name.padEnd(22)} ${paint(names[p.state].padEnd(22), p.state, color)} ${dimText(extra, color)}`.trimEnd());
+      const focused = options.focus === p.id;
+      hits.push({ id: p.id, x0: 0, y0: lines.length, x1: 200, y1: lines.length + 1 });
+      lines.push(`${focused ? paint('▸', { fg: BRAND_LIGHT, bold: true }, level) : ' '} ${tint(GLYPH[p.state], p.state, level, { bold: true })} ${paint(phaseLabel(p).padEnd(width), { bold: focused }, level)}  ${p.name.padEnd(22)} ${tint(names[p.state].padEnd(22), p.state, level)} ${faint(extra, level)}`.trimEnd());
     }
   }
 
   if (flow.recent.length > 0) {
-    out.push('');
-    out.push(dimText(t('Atividade'), color));
+    lines.push('');
+    lines.push(faint(t('Atividade'), level));
     for (const e of flow.recent.slice(0, 6)) {
       const who = [e.repo, e.target].filter(Boolean).join(' · ');
-      out.push(`${dimText(clock(e.ts), color)}  ${paint(GLYPH[e.status], e.status, color)} ${who}${e.note ? dimText(` — ${e.note}`, color) : ''}`);
+      lines.push(`${faint(clock(e.ts), level)}  ${tint(GLYPH[e.status], e.status, level, { bold: true })} ${who}${e.note ? faint(` — ${e.note}`, level) : ''}`);
     }
   }
   if (options.footer) {
-    out.push('');
-    out.push(dimText(options.footer, color));
+    lines.push('');
+    lines.push(faint(options.footer, level));
   }
-  return out;
+  return { lines, hits };
 }
 
-/** One line per story, with a progress bar, for `trailspec monitor` without an id. */
-export function renderOverview(flows: StoryFlow[], options: { width: number; color: boolean; footer?: string }): string[] {
-  const out: string[] = [`${options.color ? '\u001b[1m' : ''}TRAILSPEC${options.color ? '\u001b[0m' : ''} · ${t('histórias em andamento')}`, ''];
-  if (flows.length === 0) out.push(dimText(t('Nenhuma história em andamento.'), options.color));
+export function renderDashboard(flow: StoryFlow, options: DashboardOptions): string[] {
+  return layoutDashboard(flow, options).lines;
+}
+
+/** One line per story, with a progress bar, for `trailspec monitor` without an id. Rows are clickable. */
+export function layoutOverview(flows: StoryFlow[], options: { width: number; level: Level; focus?: string | undefined; footer?: string | undefined }): Rendered {
+  const { level } = options;
+  const lines: string[] = [`${brandMark(level)}  ${paint('trailspec', { fg: BRAND_LIGHT, bold: true }, level)}  ${paint(t('histórias em andamento'), { bold: true }, level)}`, rule(options.width, level), ''];
+  const hits: Hit[] = [];
+  if (flows.length === 0) lines.push(faint(t('Nenhuma história em andamento.'), level));
   for (const f of flows) {
     const total = f.phases.length;
     const done = f.phases.filter((p) => p.state === 'done').length;
     const filled = total === 0 ? 0 : Math.round((done / total) * 16);
-    const bar = `${'█'.repeat(filled)}${'░'.repeat(16 - filled)}`;
+    const bar = `${tint('█'.repeat(filled), 'done', level)}${faint('░'.repeat(16 - filled), level)}`;
     const state = overall(f);
-    out.push(`${f.shortId}  ${f.title.padEnd(28).slice(0, 28)}  ${paint(bar, state.state, options.color)}  ${done}/${total}  ${paint(`${GLYPH[state.state]} ${state.text}`, state.state, options.color)}`);
+    const focused = options.focus === f.id;
+    hits.push({ id: f.id, x0: 0, y0: lines.length, x1: 200, y1: lines.length + 1 });
+    lines.push(`${focused ? paint('▸', { fg: BRAND_LIGHT, bold: true }, level) : ' '} ${paint(f.shortId, { bold: true }, level)}  ${paint(f.title.padEnd(28).slice(0, 28), { bold: focused }, level)}  ${bar}  ${done}/${total}  ${tint(`${GLYPH[state.state]} ${state.text}`, state.state, level)}`);
   }
-  if (options.footer) out.push('', dimText(options.footer, options.color));
-  return out;
+  if (options.footer) lines.push('', faint(options.footer, level));
+  return { lines, hits };
+}
+
+export function renderOverview(flows: StoryFlow[], options: { width: number; level: Level; footer?: string | undefined }): string[] {
+  return layoutOverview(flows, options).lines;
+}
+
+/** The block under a screen position (0-based), if any. */
+export function hitTest(hits: Hit[], x: number, y: number): string | undefined {
+  return hits.find((h) => x >= h.x0 && x < h.x1 && y >= h.y0 && y < h.y1)?.id;
 }

@@ -3,7 +3,7 @@ import { colorLevel } from '../core/brand.js';
 import { EVENT_STATUSES, appendEvent, type EventStatus } from '../core/events.js';
 import { t } from '../core/i18n.js';
 import { demoFlow, storyFlows, type StoryFlow } from '../core/monitor.js';
-import { renderDashboard, renderOverview } from '../core/monitor-render.js';
+import { hitTest, layoutDashboard, layoutOverview, nodeIds, renderDashboard, renderOverview, type Hit, type Level } from '../core/monitor-render.js';
 import { planRepoFrom, resolveStoryFromCwd } from './phase.js';
 
 export interface MonitorOptions {
@@ -19,7 +19,10 @@ export interface MonitorOptions {
   /** Which step of the demo a snapshot shows. */
   demoStep?: number;
   width?: number;
-  color?: boolean;
+  /** 0 none, 1 = 256 colors, 2 = truecolor. Default: what the terminal supports. */
+  level?: Level;
+  /** Block shown as focused in a snapshot. */
+  focus?: string;
 }
 
 function loadFlows(options: MonitorOptions): StoryFlow[] {
@@ -37,14 +40,30 @@ function loadFlows(options: MonitorOptions): StoryFlow[] {
 export function snapshotMonitor(options: MonitorOptions): { flows: StoryFlow[]; lines: string[] } {
   const flows = loadFlows(options);
   const width = options.width ?? process.stdout.columns ?? 140;
-  const color = options.color ?? colorLevel() > 0;
+  const level = options.level ?? (colorLevel() as Level);
   if (flows.length === 1 || options.story) {
-    return { flows, lines: flows.flatMap((f, i) => [...(i > 0 ? [''] : []), ...renderDashboard(f, { width, color })]) };
+    return { flows, lines: flows.flatMap((f, i) => [...(i > 0 ? [''] : []), ...renderDashboard(f, { width, level, focus: options.focus })]) };
   }
-  return { flows, lines: renderOverview(flows, { width, color }) };
+  return { flows, lines: renderOverview(flows, { width, level }) };
 }
 
 const ESC = '\u001b';
+// Mouse reporting: any-motion (hover) + SGR coordinates. Terminals that do not know it just ignore these.
+const MOUSE_ON = `${ESC}[?1000h${ESC}[?1003h${ESC}[?1006h`;
+const MOUSE_OFF = `${ESC}[?1006l${ESC}[?1003l${ESC}[?1000l`;
+// eslint-disable-next-line no-control-regex
+const MOUSE_SEQ = /\u001b\[<(\d+);(\d+);(\d+)([Mm])/g;
+
+/** Mouse events inside a chunk of terminal input, plus whatever keys remain. */
+export function parseTerminalInput(chunk: string): { mouse: Array<{ x: number; y: number; move: boolean; press: boolean; button: number }>; keys: string } {
+  const mouse: Array<{ x: number; y: number; move: boolean; press: boolean; button: number }> = [];
+  const keys = chunk.replace(MOUSE_SEQ, (_all, b: string, x: string, y: string, kind: string) => {
+    const code = Number(b);
+    mouse.push({ x: Number(x) - 1, y: Number(y) - 1, move: (code & 32) !== 0, press: kind === 'M' && (code & 32) === 0 && (code & 3) === 0, button: code & 3 });
+    return '';
+  });
+  return { mouse, keys };
+}
 
 /** `trailspec monitor [story]`: live dashboard in the terminal (or one snapshot / JSON). */
 export async function executeMonitor(options: MonitorOptions): Promise<void> {
@@ -58,22 +77,32 @@ export async function executeMonitor(options: MonitorOptions): Promise<void> {
     return;
   }
 
-  const footer = t('q sair · ←/→ trocar de história · o visão geral');
+  const footer = t('q sair · mouse ou ↑/↓ detalhes · ←/→ história · clique fixa · o visão geral');
   let step = options.demoStep ?? 0;
   let index = 0;
   let overview = !options.story && !options.demo;
+  let hover: string | undefined;
+  let pinned: string | undefined;
+  let hits: Hit[] = [];
+  let flowsNow: StoryFlow[] = [];
+  const focus = (): string | undefined => hover ?? pinned;
+
   const draw = (): void => {
-    const flows = loadFlows({ ...options, demoStep: step });
+    flowsNow = loadFlows({ ...options, demoStep: step });
     const width = process.stdout.columns ?? 120;
-    const color = colorLevel() > 0;
-    if (index >= flows.length) index = Math.max(0, flows.length - 1);
-    const lines = overview && flows.length !== 1
-      ? renderOverview(flows, { width, color, footer })
-      : renderDashboard(flows[index]!, { width, color, footer: flows.length > 1 ? `${footer} (${index + 1}/${flows.length})` : footer });
-    process.stdout.write(`${ESC}[H${lines.map((l) => `${l}${ESC}[K`).join('\n')}\n${ESC}[J`);
+    const level = colorLevel() as Level;
+    if (index >= flowsNow.length) index = Math.max(0, flowsNow.length - 1);
+    const rendered =
+      overview && flowsNow.length !== 1
+        ? layoutOverview(flowsNow, { width, level, focus: focus(), footer })
+        : layoutDashboard(flowsNow[index]!, { width, level, focus: focus(), footer: flowsNow.length > 1 ? `${footer} (${index + 1}/${flowsNow.length})` : footer });
+    hits = rendered.hits;
+    process.stdout.write(`${ESC}[H${rendered.lines.map((l) => `${l}${ESC}[K`).join('\n')}\n${ESC}[J`);
   };
 
-  process.stdout.write(`${ESC}[?1049h${ESC}[?25l`);
+  const order = (): string[] => (overview && flowsNow.length !== 1 ? flowsNow.map((f) => f.id) : flowsNow[index] ? nodeIds(flowsNow[index]!) : []);
+
+  process.stdout.write(`${ESC}[?1049h${ESC}[?25l${MOUSE_ON}`);
   const stdin = process.stdin;
   stdin.setRawMode(true);
   stdin.resume();
@@ -85,23 +114,59 @@ export async function executeMonitor(options: MonitorOptions): Promise<void> {
       if (timer) clearInterval(timer);
       stdin.setRawMode(false);
       stdin.pause();
-      stdin.removeListener('data', onKey);
-      process.stdout.write(`${ESC}[?25h${ESC}[?1049l`);
+      stdin.removeListener('data', onData);
+      process.stdout.write(`${MOUSE_OFF}${ESC}[?25h${ESC}[?1049l`);
       resolve();
     };
-    const onKey = (key: string): void => {
-      if (key === 'q' || key === '\u0003') return finish();
-      const count = loadFlows({ ...options, demoStep: step }).length;
-      if (key === `${ESC}[C` || key === '\t') {
-        overview = false;
-        index = count === 0 ? 0 : (index + 1) % count;
-      } else if (key === `${ESC}[D`) {
-        overview = false;
-        index = count === 0 ? 0 : (index - 1 + count) % count;
-      } else if (key === 'o') overview = true;
-      draw();
+    const onData = (chunk: string): void => {
+      const { mouse, keys } = parseTerminalInput(chunk);
+      let changed = false;
+      for (const m of mouse) {
+        const id = hitTest(hits, m.x, m.y);
+        if (m.move && id !== hover) {
+          hover = id;
+          changed = true;
+        }
+        if (m.press) {
+          if (overview && flowsNow.length !== 1 && id) {
+            index = Math.max(0, flowsNow.findIndex((f) => f.id === id));
+            overview = false;
+            hover = undefined;
+            pinned = undefined;
+          } else {
+            pinned = pinned === id ? undefined : id;
+          }
+          changed = true;
+        }
+      }
+      for (const key of keys.match(/\u001b\[[A-D]|[^\u001b]|\u001b/g) ?? []) {
+        if (key === 'q' || key === '\u0003') return finish();
+        const count = flowsNow.length;
+        if (key === `${ESC}[C` || key === '\t') {
+          overview = false;
+          index = count === 0 ? 0 : (index + 1) % count;
+          pinned = hover = undefined;
+        } else if (key === `${ESC}[D`) {
+          overview = false;
+          index = count === 0 ? 0 : (index - 1 + count) % count;
+          pinned = hover = undefined;
+        } else if (key === 'o') {
+          overview = true;
+          pinned = hover = undefined;
+        } else if (key === `${ESC}[A` || key === `${ESC}[B`) {
+          const ids = order();
+          const at = ids.indexOf(focus() ?? '');
+          const next = key === `${ESC}[B` ? (at + 1) % ids.length : (at <= 0 ? ids.length - 1 : at - 1);
+          hover = undefined;
+          pinned = ids[next];
+        } else if (key === `${ESC}` || key === ' ') {
+          hover = pinned = undefined;
+        }
+        changed = true;
+      }
+      if (changed) draw();
     };
-    stdin.on('data', onKey);
+    stdin.on('data', onData);
     draw();
     timer = setInterval(() => {
       tick += 1;
