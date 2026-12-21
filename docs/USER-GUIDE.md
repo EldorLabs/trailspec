@@ -445,6 +445,40 @@ Notes:
   from there; confirm by asking the agent to edit a file outside the allowed paths in a code repository: it should be blocked.
 - Always confirm in the real CLI that the skills show up and that `/trailspec-run` is recognized; tests cannot do that for you.
 
+### 10.2 Passing your setup to a teammate: `config export` and `config import`
+
+What lives in the repository (`.trailspec/config.yaml`, skills, commands, hooks, and a driver kept in
+`.trailspec/agents/`) reaches your teammate through Git. What lives **on your machine**, outside any repository,
+does not: your drivers in `~/.trailspec/agents/` and your extensions in `~/.trailspec/extensions/`. These two
+commands carry that in one file.
+
+```bash
+# you
+trailspec config export                      # writes trailspec-config.yaml with your drivers
+trailspec config export team.yaml --only acme-code      # just one
+trailspec config export team.yaml --with-extensions     # also the extension code (see below)
+
+# your teammate
+trailspec config import team.yaml --dry-run  # shows what would change, writes nothing
+trailspec config import team.yaml            # installs; also accepts an https link
+trailspec doctor                             # in a repository, to confirm
+```
+
+How it behaves, so sharing is safe:
+
+- **Only drivers by default.** Drivers are data (YAML), so the file can go in a chat, an e-mail or an internal wiki.
+- **Credentials never leave.** A file that looks like it holds a token, password or key is **left out** and reported
+  (remove the secret and export again). A file that mentions a path on your machine only triggers a warning.
+- **Extensions are code**, so they are opt-in on both sides: `export --with-extensions` includes them, and the
+  receiver must pass `import --with-extensions` **and confirm**, after seeing each file name, size and hash. The
+  hash in the file is verified, so a copy altered on the way is refused. Read the code before accepting it.
+- **Nothing is written before everything is validated.** Every driver is parsed (an invalid one aborts the whole
+  import), names are plain file names (no folders, no `..`), and a link must be `https`.
+- **No surprises with existing files.** Identical files are skipped; a different one is **kept** unless you pass
+  `--overwrite`. `-y/--yes` skips the question (extensions still need `--with-extensions`).
+- Your machine-specific state (for example the list of repositories `update --all` knows, `~/.trailspec/repos.json`)
+  is not exported: it holds paths that mean nothing on another computer.
+
 ---
 
 ## 11. Common problems
@@ -481,5 +515,6 @@ Notes:
 | `adr list/accept/deprecate` | Decision lifecycle |
 | `repos`, `guard`, `roles` | Several repositories, guard allow-list, your own agents |
 | `doctor [--fix]`, `update` | Check and update the installation |
+| `config export/import` | Pass your drivers (and, if you choose, extensions) to a teammate |
 | `docs [guide\|forks\|drivers]` | Open the documentation on GitHub |
 | `migrate-plan` | Normalizes legacy documentation (uses AI) |

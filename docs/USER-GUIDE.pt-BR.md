@@ -452,6 +452,41 @@ Observações:
 - Sempre confirme na CLI de verdade que as skills aparecem e que `/trailspec-run` é reconhecido; os testes não
   fazem isso por você.
 
+### 10.2 Passando a sua configuração para um colega: `config export` e `config import`
+
+O que mora no repositório (`.trailspec/config.yaml`, skills, comandos, hooks e um driver guardado em
+`.trailspec/agents/`) chega ao colega pelo Git. O que mora **na sua máquina**, fora de qualquer repositório, não
+chega: os seus drivers em `~/.trailspec/agents/` e as suas extensões em `~/.trailspec/extensions/`. Estes dois
+comandos levam isso num arquivo só.
+
+```bash
+# você
+trailspec config export                      # grava trailspec-config.yaml com os seus drivers
+trailspec config export time.yaml --only acme-code      # só um
+trailspec config export time.yaml --with-extensions     # inclui também o código das extensões (veja abaixo)
+
+# o seu colega
+trailspec config import time.yaml --dry-run  # mostra o que mudaria, não grava nada
+trailspec config import time.yaml            # instala; aceita também um link https
+trailspec doctor                             # num repositório, para conferir
+```
+
+Como se comporta, para compartilhar com segurança:
+
+- **Só drivers por padrão.** Drivers são dados (YAML), então o arquivo pode ir num chat, num e-mail ou numa wiki
+  interna.
+- **Credenciais não saem.** Um arquivo que parece ter token, senha ou chave fica **de fora** e é avisado (remova o
+  segredo e exporte de novo). Um arquivo que cita um caminho da sua máquina só gera um aviso.
+- **Extensões são código**, então são opcionais dos dois lados: `export --with-extensions` as inclui, e quem recebe
+  precisa passar `import --with-extensions` **e confirmar**, depois de ver nome, tamanho e hash de cada arquivo. O
+  hash do arquivo é verificado, então uma cópia alterada no caminho é recusada. Leia o código antes de aceitar.
+- **Nada é gravado antes de tudo ser validado.** Cada driver é lido (um inválido aborta a importação inteira), os
+  nomes são só nomes de arquivo (sem pastas, sem `..`) e um link precisa ser `https`.
+- **Sem surpresa com arquivos existentes.** Iguais são pulados; um diferente é **mantido**, a menos que você passe
+  `--overwrite`. `-y/--yes` dispensa a pergunta (extensões ainda exigem `--with-extensions`).
+- O estado próprio da sua máquina (por exemplo a lista de repositórios que o `update --all` conhece,
+  `~/.trailspec/repos.json`) não é exportado: são caminhos que não significam nada em outro computador.
+
 ---
 
 ## 11. Problemas comuns
@@ -488,5 +523,6 @@ Observações:
 | `adr list/accept/deprecate` | Ciclo de vida das decisões |
 | `repos`, `guard`, `roles` | Vários repositórios, liberação da guarda, agentes próprios |
 | `doctor [--fix]`, `update` | Verifica e atualiza a instalação |
+| `config export/import` | Passa os seus drivers (e, se quiser, extensões) para um colega |
 | `docs [guide\|forks\|drivers]` | Abre a documentação no GitHub |
 | `migrate-plan` | Normaliza documentação legada (usa IA) |

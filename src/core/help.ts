@@ -14,7 +14,7 @@ function groups(): HelpGroup[] {
     { title: t('Fluxo da história'), commands: ['refine', 'answer', 'validate', 'phase', 'run', 'close'] },
     { title: t('Acompanhar'), commands: ['monitor', 'event'] },
     { title: t('Memória e decisões'), commands: ['status', 'memory', 'checkpoint', 'adr'] },
-    { title: t('Manutenção'), commands: ['doctor', 'update', 'extensions', 'docs'] },
+    { title: t('Manutenção'), commands: ['doctor', 'update', 'config', 'extensions', 'docs'] },
   ];
 }
 
@@ -36,6 +36,7 @@ function summaries(): Record<string, string> {
     adr: t('Lista e revisa os ADRs'),
     doctor: t('Verifica a instalação (--fix corrige)'),
     update: t('Atualiza skills, hooks e instruções dos repositórios'),
+    config: t('Exporta e importa a configuração pessoal'),
     extensions: t('Mostra as extensões carregadas'),
     docs: t('Abre a documentação no GitHub'),
     monitor: t('Painel da história no terminal (ao vivo)'),

@@ -21,6 +21,7 @@ import { checkPhase, finishStory, nearestConfig, phaseStatus, resolveStoryFromCw
 import { resolveLink } from './core/code-repos.js';
 import { runMigrateCleanupFlow } from './commands/migrate-cleanup-flow.js';
 import { executeDoctor } from './commands/doctor.js';
+import { executeConfigExport, executeConfigImport } from './commands/config.js';
 import { executeDocs } from './commands/docs.js';
 import { extensionFiles, loadExtensions } from './core/extension-loader.js';
 import { registry } from './core/extension-registry.js';
@@ -694,6 +695,53 @@ export function buildProgram(): Command {
         ...(opts.dryRun ? { dryRun: true } : {}),
       });
       if (result.repos.some((r) => r.outcome === 'failed')) process.exitCode = 1;
+    });
+
+  const configCmd = program
+    .command('config')
+    .description(t('Exporta e importa a sua configuração pessoal (drivers de agente e, se quiser, extensões) para um colega.'));
+  configCmd
+    .command('export')
+    .description(t('Gera um arquivo com os seus drivers de agente (e, com --with-extensions, as extensões).'))
+    .argument('[arquivo]', t('Arquivo de saída (padrão: trailspec-config.yaml)'))
+    .option('--with-extensions', t('Inclui o código das extensões (quem importar precisa aprovar cada uma)'))
+    .option('--only <ids>', t('Só estes drivers/extensões, separados por vírgula'))
+    .action((arquivo: string | undefined, opts: { withExtensions?: boolean; only?: string }) => {
+      const result = executeConfigExport({
+        ...(arquivo ? { out: arquivo } : {}),
+        ...(opts.withExtensions ? { withExtensions: true } : {}),
+        ...(opts.only ? { only: opts.only.split(',').map((s) => s.trim()).filter(Boolean) } : {}),
+      });
+      console.log(t('Exportado para {file}', { file: result.file }));
+      for (const f of result.drivers) console.log(`  driver     ${f}`);
+      for (const f of result.extensions) console.log(`  extensão   ${f}`);
+      for (const s of result.skipped) console.log(t('  NÃO exportado {file}: {reason}', { file: s.file, reason: s.reason }));
+      for (const w of result.warnings) console.log(`  ! ${w}`);
+      console.log(t('Seu colega roda: trailspec config import {file}', { file: path.basename(result.file) }));
+    });
+  configCmd
+    .command('import')
+    .description(t('Instala a configuração de um arquivo ou link https (mostra o que muda e pede confirmação).'))
+    .argument('<origem>', t('Arquivo ou link https gerado por `config export`'))
+    .option('--with-extensions', t('Instala também as extensões do arquivo (código: confirme cada uma)'))
+    .option('--overwrite', t('Substitui arquivos que já existem e são diferentes'))
+    .option('--dry-run', t('Só mostra o que seria feito'))
+    .option('-y, --yes', t('Não pergunta'))
+    .action(async (origem: string, opts: { withExtensions?: boolean; overwrite?: boolean; dryRun?: boolean; yes?: boolean }) => {
+      const result = await executeConfigImport({
+        source: origem,
+        ...(opts.withExtensions ? { withExtensions: true } : {}),
+        ...(opts.overwrite ? { overwrite: true } : {}),
+        ...(opts.dryRun ? { dryRun: true } : {}),
+        ...(opts.yes ? { yes: true } : {}),
+      });
+      const label = { new: t('novo'), same: t('igual'), differs: t('diferente') } as const;
+      for (const i of result.items) {
+        const done = opts.dryRun ? '' : i.result === 'written' ? ` -> ${t('instalado')}` : i.result === 'kept' ? ` -> ${t('mantido (use --overwrite)')}` : '';
+        console.log(`  ${i.kind === 'driver' ? 'driver   ' : 'extensão '} ${i.file}  [${label[i.action]}]${done}`);
+      }
+      for (const f of result.ignoredExtensions) console.log(t('  extensão {file}: ignorada (é código; use --with-extensions para instalar)', { file: f }));
+      if (result.applied) console.log(t('Pronto. Rode `trailspec doctor` num repositório para conferir.'));
     });
 
   program
