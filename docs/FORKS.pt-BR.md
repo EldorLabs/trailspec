@@ -289,3 +289,17 @@ comercial grande), consulte o jurídico da sua empresa.
 - [ ] `LICENSE` mantida; a linha de atribuição da EldorLabs continua na ajuda, no banner e no painel; o aviso segue no topo dos arquivos de contrato; o README diz que é um fork e aponta para o original.
 - [ ] Nome do pacote e do comando diferentes do oficial, se for publicar.
 - [ ] Rotina para trazer o `upstream` com frequência.
+
+---
+
+## 7. Trabalhando no Trailspec com um agente
+
+O repositório inclui a **skill `trailspec-fork`** para quem contribui com o Trailspec ou constrói um fork. Ela fica em
+`.claude/skills/`, `.agent/skills/` e `.opencode/skills/` (cópias idênticas, então Claude Code, Antigravity e OpenCode
+a encontram ao abrir o repositório clonado).
+
+É uma **ajuda para contribuidores, não faz parte do produto**: não está no pacote npm publicado e o `trailspec init` ou
+o `update` nunca a instalam nos seus projetos. Peça ao seu agente algo como "quero adaptar o Trailspec para a minha
+empresa" e ele leva você da opção menos invasiva (driver YAML, extensão) até um fork de código, mantém a atribuição à
+EldorLabs e os contratos intactos e diz o que verificar. Se alterá-la, altere as três cópias (um teste confere que são
+iguais).

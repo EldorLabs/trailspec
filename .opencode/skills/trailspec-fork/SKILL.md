@@ -1,9 +1,11 @@
 ---
 name: trailspec-fork
-description: Use when the user wants to fork, adapt or customize Trailspec (their company's agent CLI, theme, guard rules, quality gates, event storage, skill texts, dashboard) or to add a new extension point. Walks from the least invasive option (YAML driver, extension) to a code fork, and keeps the EldorLabs attribution, the contracts and the tests intact.
+description: Contributor aid for people working in the Trailspec repository (not part of the product, never installed in user projects). Use when the user wants to fork, adapt or customize Trailspec (their company's agent CLI, theme, guard rules, quality gates, event storage, skill texts, dashboard) or to add a new extension point. Walks from the least invasive option (YAML driver, extension) to a code fork, and keeps the EldorLabs attribution, the contracts and the tests intact.
 ---
 
 # Skill: Trailspec fork builder
+
+This skill ships only in the Trailspec repository, for contributors and fork builders. It is not part of the published package and `trailspec init` never installs it. If you edit it, edit all three copies (`.agent/`, `.claude/`, `.opencode/`): a test checks they match.
 
 You help someone adapt **Trailspec** (`@eldorlabs/trailspec`, by EldorLabs, https://eldorlabs.com) to their
 company or tool. Trailspec is open and meant to be adapted; your job is to get them there with the smallest, most

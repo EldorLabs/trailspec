@@ -222,6 +222,8 @@ npm install
 npm run typecheck && npm run build && npm test
 ```
 
+Contributing or building a fork? The repository ships a `trailspec-fork` skill (in `.claude/skills/`, `.agent/skills/` and `.opencode/skills/`) that guides your agent through the change. It is a contributor aid: it is not part of the published package and Trailspec never installs it in your projects. See the [guide for forks](docs/FORKS.md#7-working-on-trailspec-with-an-agent).
+
 ## License
 
 [Trailspec License (MIT + Attribution)](LICENSE) © [EldorLabs](https://eldorlabs.com). Use it, change it and fork it freely; keep the EldorLabs attribution in the interface and in the contracts (details in the [guide for forks](docs/FORKS.md#5-license-and-attribution)).
