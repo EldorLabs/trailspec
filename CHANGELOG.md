@@ -2,6 +2,14 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versionamento semântico.
 
+## [0.1.1] - 2026-12-21
+
+### Corrigido
+- O comando `trailspec` agora é `dist/bin.js`: em um Node anterior ao 22.13 ele mostra uma mensagem clara (em vez de um erro de módulo `node:sqlite`) e o aviso do npm sobre o caminho do `bin` desapareceu.
+
+### Documentação
+- Instalação reescrita (README e guia de uso, PT e EN): requisitos, verificação, atualização, versão fixa, `npx`, desinstalação e uma tabela de problemas comuns (permissão, PATH, Node antigo, registro, `npm link` antigo).
+
 ## [0.1.0] - 2026-12-21
 
 ### Adicionado

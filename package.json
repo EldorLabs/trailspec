@@ -1,11 +1,11 @@
 {
   "name": "@eldorlabs-oss/trailspec",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Local-first, agent-agnostic CLI and open protocol separating Control Plane planning from Execution Plane delivery.",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "bin": {
-    "trailspec": "./dist/cli.js"
+    "trailspec": "dist/bin.js"
   },
   "exports": {
     "./extensions": {

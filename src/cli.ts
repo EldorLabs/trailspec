@@ -1046,11 +1046,12 @@ const isMain = (() => {
   }
 })();
 
-if (isMain) {
-  loadExtensions()
+/** Loads the extensions and runs the command line. `dist/bin.js` calls it after checking the Node.js version. */
+export function runCli(): Promise<void> {
+  return loadExtensions()
     .then((loaded) => {
       for (const e of loaded.errors) console.error(`[trailspec] extension skipped (${e.file}): ${e.message}`);
-      return buildProgram().parseAsync(process.argv);
+      return buildProgram().parseAsync(process.argv).then(() => undefined);
     })
     .catch((err: unknown) => {
       const message = err instanceof Error ? err.message : String(err);
@@ -1058,3 +1059,5 @@ if (isMain) {
       process.exitCode = 1;
     });
 }
+
+if (isMain) void runCli();

@@ -72,31 +72,24 @@ right skill: nobody has to memorize command names.
 
 ## Getting started
 
-Install from npm:
+You need **Node.js 22.13 or newer** (`node --version`) and **Git**, plus at least one agent CLI
+(Claude Code, Antigravity or OpenCode).
 
 ```bash
 npm install -g @eldorlabs-oss/trailspec
+trailspec --version        # confirms it is installed
 
 # inside your product's planning repository:
 trailspec init
 ```
 
-Or build from source:
-
-```bash
-git clone https://github.com/EldorLabs/trailspec.git
-cd trailspec
-npm install && npm run build && npm link
-
-# inside your product's planning repository:
-trailspec init
-```
+Just trying it? `npx @eldorlabs-oss/trailspec --help` runs it without installing. To update, run the install command again; to
+pin a version, `npm install -g @eldorlabs-oss/trailspec@0.1.1`. Uninstall with `npm uninstall -g @eldorlabs-oss/trailspec`. If the install fails
+(permissions, PATH, old Node, building from source), see [Installation in the user guide](docs/USER-GUIDE.md#2-installation).
 
 `init` detects the agent CLIs you have installed (Claude Code, Antigravity, OpenCode), leaves everything
 unchecked so you choose, and generates files **only** for the tools you pick. Need another CLI, or a fork?
 The **Other** option registers its binary and skills folder.
-
-Requires **Node.js 22.13 or newer** (the memory index uses the built-in `node:sqlite`).
 
 ## Documentation
 

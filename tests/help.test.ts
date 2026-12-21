@@ -3,6 +3,7 @@ import test from 'node:test';
 import { buildProgram } from '../src/cli.js';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { VERSION } from '../src/core/version.js';
 import { colorLevel, logoArt, logoBlock, markGlyph } from '../src/core/brand.js';
 
 const help = (): string => buildProgram().helpInformation();
@@ -63,5 +64,5 @@ test('pixel-art logo is colored, aligned and falls back without color', () => {
 test('--version prints only the number when output is not a terminal', () => {
   const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
   const out = execFileSync(process.execPath, [cli, '--version'], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } });
-  assert.equal(out, '0.1.0\n');
+  assert.equal(out, `${VERSION}\n`);
 });

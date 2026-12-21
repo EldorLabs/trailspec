@@ -32,15 +32,55 @@ Everything is Markdown + YAML versioned in Git: readable, auditable with `git di
 
 ## 2. Installation
 
-Requires **Node.js 22.13+** and Git.
+**Requirements**
+
+- **Node.js 22.13 or newer** (`node --version`). Older versions lack `node:sqlite`, which the memory index uses; the
+  command stops with a clear message instead of a module error.
+- **Git**.
+- At least one agent CLI (`claude`, `agy` or `opencode`), or your company's own (section 10.1).
+
+**Install**
 
 ```bash
 npm install -g @eldorlabs-oss/trailspec
 trailspec --version
 ```
 
-To update, run the same command again (or `npm install -g @eldorlabs-oss/trailspec@0.1.0` to pin a version). Each release also
-attaches the package to its GitHub release page. Or build from source:
+`-g` installs it for the whole system, so `trailspec` works in any folder (you use it in the planning repository
+and in each code repository).
+
+**Check**: `trailspec --version` prints the version and `trailspec --help` lists the commands. Inside a repository
+that already has Trailspec, `trailspec doctor` checks the setup.
+
+**Update and versions**
+
+```bash
+npm install -g @eldorlabs-oss/trailspec@latest     # update
+npm install -g @eldorlabs-oss/trailspec@0.1.1      # pin a specific version
+npm view @eldorlabs-oss/trailspec versions         # versions that exist
+trailspec update                       # then, in each repository: refresh skills, commands and hooks
+```
+
+After updating the CLI, run `trailspec update` in your repositories (or `trailspec update --all`) so the installed
+skills and hooks match the new version; `trailspec doctor` tells you when something is outdated.
+
+**Try without installing**: `npx @eldorlabs-oss/trailspec --help` (downloads on each use; for daily work install it).
+
+**Uninstall**: `npm uninstall -g @eldorlabs-oss/trailspec`. This does not touch your repositories (their files are plain Markdown and
+YAML); your personal drivers and extensions in `~/.trailspec/` also stay.
+
+**If the install fails**
+
+| Symptom | What to do |
+|---|---|
+| `EACCES` / "permission denied" on Linux or macOS | Do not use `sudo`. Install Node with a version manager (`nvm`, `fnm`) or point npm at a folder you own: `npm config set prefix ~/.npm-global` and add `~/.npm-global/bin` to your `PATH`. |
+| `trailspec: command not found` / "not recognized" | The global folder is not on your `PATH`. `npm prefix -g` shows where it is (the binary is in that folder, or in its `bin/`); add it to `PATH` and open a new terminal. On Windows, restart the terminal after installing. |
+| "Trailspec needs Node.js 22.13 or newer" | Update Node (`nvm install 22`, or the installer at nodejs.org) and run the command again. `npm` also warns `EBADENGINE` during install. |
+| `E404` / "not found" for the package | The name is `@eldorlabs-oss/trailspec` (with the scope). Check for typos and that your npm registry is the public one: `npm config get registry`. |
+| Behind a corporate proxy or private registry | Configure `npm config set proxy ...` / `https-proxy`, or ask your team for the registry that mirrors public npm. |
+| Another `trailspec` already on the PATH | `which trailspec` (`where trailspec` on Windows) shows which one runs; an old `npm link` from a source build is the usual cause: `npm unlink -g`. |
+
+**Build from source** (to contribute or test unreleased changes):
 
 ```bash
 git clone https://github.com/EldorLabs/trailspec.git
@@ -49,7 +89,8 @@ npm install && npm run build && npm link
 trailspec --version
 ```
 
-Have at least one agent CLI installed (`claude`, `agy` or `opencode`).
+Each release also attaches the package (`.tgz`) to its page on GitHub Releases, which can be installed with
+`npm install -g <path or link to the .tgz>`; the npm command above is the recommended way.
 
 ---
 

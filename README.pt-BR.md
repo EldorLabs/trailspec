@@ -72,31 +72,25 @@ está e aciona a skill certa: ninguém precisa decorar nome de comando.
 
 ## Começando
 
-Instale pelo npm:
+Você precisa do **Node.js 22.13 ou mais novo** (`node --version`) e do **Git**, além de pelo menos uma CLI de
+agente (Claude Code, Antigravity ou OpenCode).
 
 ```bash
 npm install -g @eldorlabs-oss/trailspec
+trailspec --version        # confirma que está instalado
 
 # no repositório de planejamento do seu produto:
 trailspec init
 ```
 
-Ou compile a partir do código:
-
-```bash
-git clone https://github.com/EldorLabs/trailspec.git
-cd trailspec
-npm install && npm run build && npm link
-
-# no repositório de planejamento do seu produto:
-trailspec init
-```
+Só quer experimentar? `npx @eldorlabs-oss/trailspec --help` roda sem instalar. Para atualizar, rode o comando de instalação de novo;
+para fixar uma versão, `npm install -g @eldorlabs-oss/trailspec@0.1.1`. Para desinstalar, `npm uninstall -g @eldorlabs-oss/trailspec`. Se a instalação
+falhar (permissão, PATH, Node antigo, compilar do código), veja
+[Instalação no guia de uso](docs/USER-GUIDE.pt-BR.md#2-instalação).
 
 O `init` detecta as CLIs de agente instaladas (Claude Code, Antigravity, OpenCode), deixa tudo desmarcado
 para você escolher e gera arquivos **só** das ferramentas marcadas. Precisa de outra CLI, ou de um fork?
 A opção **Outros** cadastra o binário e a pasta de skills dela.
-
-Requer **Node.js 22.13 ou superior** (o índice de memória usa o `node:sqlite` embutido).
 
 ## Documentação
 
