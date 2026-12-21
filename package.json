@@ -30,6 +30,7 @@
     "typecheck": "tsc --noEmit",
     "test": "npm run build && tsc -p tsconfig.test.json && node --import ./dist-test/tests/setup.js --test \"dist-test/**/*.test.js\"",
     "dev": "tsc -w",
+    "prepare": "npm run build",
     "prepublishOnly": "npm test"
   },
   "dependencies": {
