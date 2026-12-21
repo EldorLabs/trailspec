@@ -344,7 +344,7 @@ export const en: Record<string, string> = {
   "result.yaml com status \"{v}\": resolver as pendências e rodar novamente.": "result.yaml with status \"{v}\": resolve the pending items and run again.",
   "Responder {blockingQuestions} pergunta(s) bloqueante(s) e então trailspec refine stories/{id}": "Answer {blockingQuestions} blocking question(s) and then run trailspec refine stories/{id}",
   "História não encontrada: {storyPath} (procurado em {candidates})": "Story not found: {storyPath} (looked in {candidates})",
-  "Diretório templates/skills não encontrado na instalação do @eldorlabs/trailspec.": "templates/skills directory not found in the @eldorlabs/trailspec installation.",
+  "Diretório templates/skills não encontrado na instalação do @eldorlabs-oss/trailspec.": "templates/skills directory not found in the @eldorlabs-oss/trailspec installation.",
   "ZIP suporta até 65535 arquivos (recebido: {entries}).": "ZIP supports up to 65535 files (received: {entries}).",
   "Arquivo grande demais para ZIP sem ZIP64 (> 4 GiB): {entry}": "File too large for ZIP without ZIP64 (> 4 GiB): {entry}",
   "Backup excede 4 GiB (limite do ZIP sem ZIP64).": "Backup exceeds 4 GiB (ZIP limit without ZIP64).",

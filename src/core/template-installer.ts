@@ -181,7 +181,7 @@ export function resolveTemplatesDir(): string {
     if (parent === dir) break;
     dir = parent;
   }
-  throw new Error(t('Diretório templates/skills não encontrado na instalação do @eldorlabs/trailspec.'));
+  throw new Error(t('Diretório templates/skills não encontrado na instalação do @eldorlabs-oss/trailspec.'));
 }
 
 /** Relative (POSIX) path of an installed skill, whichever tool it was installed for. */

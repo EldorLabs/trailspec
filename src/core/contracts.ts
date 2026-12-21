@@ -8,7 +8,7 @@
  * replaces (single seams) or adds to (list seams) that default. See docs/FORKS.md.
  *
  * Stability: `EXTENSION_API_VERSION` changes only when one of these interfaces breaks. Everything not
- * exported from `@eldorlabs/trailspec/extensions` is internal.
+ * exported from `@eldorlabs-oss/trailspec/extensions` is internal.
  */
 import type { LaunchOptions, LaunchPlan } from '../commands/launch.js';
 import type { AgentDriver } from './agent-drivers.js';

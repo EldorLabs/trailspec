@@ -78,7 +78,7 @@ A guarda (bloquear edição fora do que é permitido) e a injeção de contexto 
 do seu CLI, que é diferente em cada um. Por isso são código. No ponto de entrada do seu fork:
 
 ```ts
-import { registerAgentDriver, driverFromYaml } from '@eldorlabs/trailspec/extensions'; // ou o caminho local no seu fork
+import { registerAgentDriver, driverFromYaml } from '@eldorlabs-oss/trailspec/extensions'; // ou o caminho local no seu fork
 
 registerAgentDriver({
   ...driverFromYaml(yamlDoc),
@@ -117,7 +117,7 @@ Pontos importantes:
 
 Além do `AgentDriver`, o Trailspec expõe **interfaces pequenas e versionadas** (`src/core/contracts.ts`) para o que
 as empresas mais costumam adaptar. Cada uma tem uma implementação embutida; registrar a sua substitui (pontos
-únicos) ou acrescenta (listas). Tudo o que a API pública cobre é importado de `@eldorlabs/trailspec/extensions`, e só
+únicos) ou acrescenta (listas). Tudo o que a API pública cobre é importado de `@eldorlabs-oss/trailspec/extensions`, e só
 isso é coberto por `EXTENSION_API_VERSION` (hoje `1`); o resto é interno e pode mudar.
 
 | Contrato | Para quê | Registro | Padrão |
@@ -148,7 +148,7 @@ Regras de convivência, para não surpreender ninguém:
 **Uma extensão** é um módulo que exporta `defineExtension({ name, apiVersion, register(api) })`:
 
 ```js
-import { defineExtension, EXTENSION_API_VERSION } from '@eldorlabs/trailspec/extensions';
+import { defineExtension, EXTENSION_API_VERSION } from '@eldorlabs-oss/trailspec/extensions';
 
 export default defineExtension({
   name: 'acme',
@@ -174,7 +174,7 @@ quais pontos cada extensão tocou.
 
 **Quem distribui o próprio executável** (a empresa que empacota o Trailspec) pode registrar as extensões em código,
 em vez de depender de uma pasta do usuário: `registerExtension(minhaExtensao)` antes de `buildProgram().parseAsync(...)`
-(`registerExtension` e `buildProgram` saem de `@eldorlabs/trailspec/extensions`).
+(`registerExtension` e `buildProgram` saem de `@eldorlabs-oss/trailspec/extensions`).
 
 ## 3. O que você pode customizar e onde
 
@@ -218,11 +218,11 @@ em vez de depender de uma pasta do usuário: `registerExtension(minhaExtensao)` 
 5. **Não publique com o mesmo nome** no npm: use o seu escopo (`@sua-empresa/trailspec-acme`), veja a seção 5.
 
 Se o seu fork só precisa de um driver, considere **não** forkar. Um pacote seu pode depender de
-`@eldorlabs/trailspec` e ser o seu próprio executável:
+`@eldorlabs-oss/trailspec` e ser o seu próprio executável:
 
 ```ts
 #!/usr/bin/env node
-import { registerAgentDriver, buildProgram } from '@eldorlabs/trailspec/extensions';
+import { registerAgentDriver, buildProgram } from '@eldorlabs-oss/trailspec/extensions';
 import { acmeDriver } from './acme-driver.js';
 
 registerAgentDriver(acmeDriver);
@@ -232,8 +232,8 @@ await buildProgram().parseAsync(process.argv);
 Atenção: os hooks gravados no `settings` do seu CLI chamam um comando (o `ensure` do seu driver decide qual).
 Se o driver tem `hooks` registrados só no seu executável, o comando gravado precisa ser o **seu** executável
 (`acme-trailspec hook pre-tool-use --agent acme`), não o `trailspec` oficial, que não conhece o seu driver.
-`@eldorlabs/trailspec/extensions` é a API pública, coberta por `EXTENSION_API_VERSION`. Importar de `dist/...` ainda
-funciona, mas não é estável: se fizer isso, fixe a versão (`"@eldorlabs/trailspec": "0.1.x"`) e rode os seus testes
+`@eldorlabs-oss/trailspec/extensions` é a API pública, coberta por `EXTENSION_API_VERSION`. Importar de `dist/...` ainda
+funciona, mas não é estável: se fizer isso, fixe a versão (`"@eldorlabs-oss/trailspec": "0.1.x"`) e rode os seus testes
 ao atualizar.
 
 ---

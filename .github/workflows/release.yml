@@ -1,23 +1,27 @@
 name: Release
 
-# Publishes a GitHub release with the installable package when a version tag (v0.1.0) is pushed.
-# Uses only the GITHUB_TOKEN GitHub provides; no secrets to create. The tag must match package.json.
+# On a version tag (v0.1.0): test, publish to npm (when the NPM_TOKEN secret exists) and create a GitHub release
+# with the package attached. The tag must match package.json.
 on:
   push:
     tags: ['v*']
 
 permissions:
   contents: write
+  id-token: write # npm provenance
 
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+          registry-url: https://registry.npmjs.org
       - name: Tag matches package.json
         run: |
           TAG="${GITHUB_REF_NAME#v}"
@@ -28,17 +32,17 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - name: Pack
-        run: |
-          npm pack --ignore-scripts
-          # A stable name so ".../releases/latest/download/eldorlabs-trailspec.tgz" always works.
-          cp "eldorlabs-trailspec-${VERSION}.tgz" eldorlabs-trailspec.tgz
+        run: npm pack --ignore-scripts
+      - name: Publish to npm
+        if: env.NPM_TOKEN != ''
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ env.NPM_TOKEN }}
       - name: Release notes from the changelog
         run: |
           awk -v v="$VERSION" '/^## \[/{p=0} index($0,"## [" v "]")==1{p=1; next} p' CHANGELOG.md > notes.md
           test -s notes.md || echo "Trailspec ${VERSION}" > notes.md
-      - name: Create the release
+      - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" "eldorlabs-trailspec-${VERSION}.tgz" eldorlabs-trailspec.tgz \
-            --title "Trailspec ${VERSION}" --notes-file notes.md
+        run: gh release create "$GITHUB_REF_NAME" "eldorlabs-oss-trailspec-${VERSION}.tgz" --title "Trailspec ${VERSION}" --notes-file notes.md

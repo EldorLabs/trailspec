@@ -72,10 +72,10 @@ está e aciona a skill certa: ninguém precisa decorar nome de comando.
 
 ## Começando
 
-Instale a última versão direto do GitHub (sem conta nem token de registro):
+Instale pelo npm:
 
 ```bash
-npm install -g https://github.com/EldorLabs/trailspec/releases/latest/download/eldorlabs-trailspec.tgz
+npm install -g @eldorlabs-oss/trailspec
 
 # no repositório de planejamento do seu produto:
 trailspec init

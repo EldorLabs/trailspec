@@ -78,7 +78,7 @@ The guard (blocking edits outside what is allowed) and context injection depend 
 which differs from CLI to CLI. That is why they are code. In your fork's entry point:
 
 ```ts
-import { registerAgentDriver, driverFromYaml } from '@eldorlabs/trailspec/extensions'; // or the local path in your fork
+import { registerAgentDriver, driverFromYaml } from '@eldorlabs-oss/trailspec/extensions'; // or the local path in your fork
 
 registerAgentDriver({
   ...driverFromYaml(yamlDoc),
@@ -117,7 +117,7 @@ Important points:
 
 Besides `AgentDriver`, Trailspec exposes **small, versioned interfaces** (`src/core/contracts.ts`) for what companies
 most often adapt. Each has a built-in implementation; registering yours replaces it (single seams) or adds to it
-(lists). The public API is imported from `@eldorlabs/trailspec/extensions`, and only that is covered by
+(lists). The public API is imported from `@eldorlabs-oss/trailspec/extensions`, and only that is covered by
 `EXTENSION_API_VERSION` (today `1`); everything else is internal and may change.
 
 | Contract | What for | Registration | Default |
@@ -148,7 +148,7 @@ House rules, so nothing surprises anyone:
 **An extension** is a module exporting `defineExtension({ name, apiVersion, register(api) })`:
 
 ```js
-import { defineExtension, EXTENSION_API_VERSION } from '@eldorlabs/trailspec/extensions';
+import { defineExtension, EXTENSION_API_VERSION } from '@eldorlabs-oss/trailspec/extensions';
 
 export default defineExtension({
   name: 'acme',
@@ -174,7 +174,7 @@ loaded and which seams each extension touched.
 
 **Whoever ships their own executable** (a company packaging Trailspec) can register extensions in code instead of
 relying on a user folder: `registerExtension(myExtension)` before `buildProgram().parseAsync(...)`
-(`registerExtension` and `buildProgram` come from `@eldorlabs/trailspec/extensions`).
+(`registerExtension` and `buildProgram` come from `@eldorlabs-oss/trailspec/extensions`).
 
 ## 3. What you can customize and where
 
@@ -219,11 +219,11 @@ relying on a user folder: `registerExtension(myExtension)` before `buildProgram(
    section 5.
 
 If your fork only needs a driver, consider **not** forking. A package of yours can depend on
-`@eldorlabs/trailspec` and be your own executable:
+`@eldorlabs-oss/trailspec` and be your own executable:
 
 ```ts
 #!/usr/bin/env node
-import { registerAgentDriver, buildProgram } from '@eldorlabs/trailspec/extensions';
+import { registerAgentDriver, buildProgram } from '@eldorlabs-oss/trailspec/extensions';
 import { acmeDriver } from './acme-driver.js';
 
 registerAgentDriver(acmeDriver);
@@ -233,8 +233,8 @@ await buildProgram().parseAsync(process.argv);
 Note: the hooks written into your CLI's settings call a command (your driver's `ensure` decides which). If the
 driver's `hooks` are registered only in your executable, the written command must be **your** executable
 (`acme-trailspec hook pre-tool-use --agent acme`), not the official `trailspec`, which does not know your driver.
-`@eldorlabs/trailspec/extensions` is the public API, covered by `EXTENSION_API_VERSION`. Importing from `dist/...`
-still works but is not stable: if you do, pin the version (`"@eldorlabs/trailspec": "0.1.x"`) and run your tests
+`@eldorlabs-oss/trailspec/extensions` is the public API, covered by `EXTENSION_API_VERSION`. Importing from `dist/...`
+still works but is not stable: if you do, pin the version (`"@eldorlabs-oss/trailspec": "0.1.x"`) and run your tests
 when updating.
 
 ---

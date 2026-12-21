@@ -1,7 +1,7 @@
 # Blueprint Arquitetural: Trailspec (Planejamento vs. Execução Isolada)
 
 ## 1. Visão Geral e Filosofia
-O **Trailspec** (`@eldorlabs/trailspec`) é um protocolo aberto e CLI leve (*local-first*, agnóstico de editor/agente) que separa o **Control Plane** (repositório de planejamento, decisões arquiteturais e Memory Bank) do **Execution Plane** (repositório de código-fonte).
+O **Trailspec** (`@eldorlabs-oss/trailspec`) é um protocolo aberto e CLI leve (*local-first*, agnóstico de editor/agente) que separa o **Control Plane** (repositório de planejamento, decisões arquiteturais e Memory Bank) do **Execution Plane** (repositório de código-fonte).
 
 ### Princípios Fundamentais
 - **Open Knowledge Format:** Todo conhecimento é armazenado em Markdown + YAML Frontmatter versionado no Git, garantindo legibilidade humana, auditabilidade via `git diff` e zero *vendor lock-in*.

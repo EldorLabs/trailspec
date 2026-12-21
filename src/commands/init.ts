@@ -565,7 +565,7 @@ export async function executeInteractiveInit(
   const prompt = createPromptSession(stdin, stdout);
   try {
     writeLine(stdout, '');
-    writeLine(stdout, '=== Trailspec Interactive Onboarding (@eldorlabs/trailspec) ===');
+    writeLine(stdout, '=== Trailspec Interactive Onboarding (@eldorlabs-oss/trailspec) ===');
     if (context.cwdCategory === 'code') {
       const stackText =
         context.detectedStack.languages.length > 0

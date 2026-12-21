@@ -1,5 +1,5 @@
 /**
- * Public API for forks and company extensions: `import { defineExtension } from '@eldorlabs/trailspec/extensions'`.
+ * Public API for forks and company extensions: `import { defineExtension } from '@eldorlabs-oss/trailspec/extensions'`.
  * Only what is exported here is covered by `EXTENSION_API_VERSION`.
  */
 export * from './core/contracts.js';

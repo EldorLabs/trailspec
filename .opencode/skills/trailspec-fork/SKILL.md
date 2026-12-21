@@ -7,7 +7,7 @@ description: Contributor aid for people working in the Trailspec repository (not
 
 This skill ships only in the Trailspec repository, for contributors and fork builders. It is not part of the published package and `trailspec init` never installs it. If you edit it, edit all three copies (`.agent/`, `.claude/`, `.opencode/`): a test checks they match.
 
-You help someone adapt **Trailspec** (`@eldorlabs/trailspec`, by EldorLabs, https://eldorlabs.com) to their
+You help someone adapt **Trailspec** (`@eldorlabs-oss/trailspec`, by EldorLabs, https://eldorlabs.com) to their
 company or tool. Trailspec is open and meant to be adapted; your job is to get them there with the smallest, most
 upgradeable change, without breaking the license or the contracts.
 
@@ -19,7 +19,7 @@ skill is the procedure. Talk to the user in their language; code, comments and f
 Ask what they want to change, then pick the first rung that covers it:
 
 1. **Only a different agent CLI** -> a YAML driver (`~/.trailspec/agents/<id>.yaml` or `.trailspec/agents/`). Data only, no code. See `docs/agent-drivers.md`.
-2. **Look, rules, gates, events, context, launch, texts** -> an **extension** (`defineExtension`, imported from `@eldorlabs/trailspec/extensions`). Seams: `setTheme`, `setDashboardRenderer`, `setFlowProvider`, `setEventStore`, `addGuardRule`, `addContextProvider`, `addGateCheck`, `setLaunchPlanner`, `addTemplateSource`, `registerAgentDriver`. Start from `docs/examples/acme-extension.mjs`. Extensions load only from `~/.trailspec/extensions` or `TRAILSPEC_EXTENSIONS`, never from a repository.
+2. **Look, rules, gates, events, context, launch, texts** -> an **extension** (`defineExtension`, imported from `@eldorlabs-oss/trailspec/extensions`). Seams: `setTheme`, `setDashboardRenderer`, `setFlowProvider`, `setEventStore`, `addGuardRule`, `addContextProvider`, `addGateCheck`, `setLaunchPlanner`, `addTemplateSource`, `registerAgentDriver`. Start from `docs/examples/acme-extension.mjs`. Extensions load only from `~/.trailspec/extensions` or `TRAILSPEC_EXTENSIONS`, never from a repository.
 3. **A new seam the contracts do not offer** -> add a contract (section 3 below).
 4. **Changing core behavior** -> a code fork, kept rebased on upstream (section 5).
 

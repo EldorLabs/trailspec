@@ -1,14 +1,21 @@
 # Releasing Trailspec
 
-For maintainers. Releases go to **GitHub Releases** as an installable package; publishing to the npm registry is
-optional and kept for when the npm account is available. Nothing here publishes by itself: the last step is a tag
-you push on purpose.
-
-Users install with (no registry account or token):
+For maintainers. The package is **`@eldorlabs-oss/trailspec`** on the npm registry (public, scoped to the `eldorlabs-oss`
+organization) and each release also attaches the tarball to a GitHub release. Nothing here publishes by itself: the
+last step is a tag you push on purpose.
 
 ```bash
-npm install -g https://github.com/EldorLabs/trailspec/releases/latest/download/eldorlabs-trailspec.tgz
+npm install -g @eldorlabs-oss/trailspec
 ```
+
+## Once
+
+1. The npm organization `eldorlabs-oss` (free plan, public packages) and your account as a member with publish
+   rights (`npm org ls eldorlabs-oss`). Two-factor authentication by authenticator app, not by e-mail.
+2. The first publish is done by hand (below), because a token limited to a package needs the package to exist.
+3. Then create a **granular access token** on npmjs.com (read and write, package `@eldorlabs-oss/trailspec`, short expiry) and save
+   it as the repository secret `NPM_TOKEN` (GitHub: Settings, Secrets and variables, Actions). Never commit a token.
+   Without the secret the workflow still creates the GitHub release but skips npm.
 
 ## Each release
 
@@ -21,29 +28,23 @@ npm install -g https://github.com/EldorLabs/trailspec/releases/latest/download/e
 4. Smoke test the tarball the way a user gets it:
    ```bash
    npm pack --pack-destination /tmp/pack
-   cd $(mktemp -d) && npm init -y && npm i /tmp/pack/eldorlabs-trailspec-x.y.z.tgz
+   cd $(mktemp -d) && npm init -y && npm i /tmp/pack/eldorlabs-oss-trailspec-x.y.z.tgz
    npx trailspec --version && npx trailspec --help
    ```
 5. Commit and push `main`, then tag and push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`. The `Release`
-   workflow checks that the tag equals `package.json`, runs typecheck and tests, packs the tarball and creates the
-   GitHub release with two files: `eldorlabs-trailspec-X.Y.Z.tgz` (pinnable) and `eldorlabs-trailspec.tgz` (stable
-   name, used by `releases/latest/download/...`). It needs no secrets: it uses the `GITHUB_TOKEN`.
-6. Check the release page and run the install command above on a clean machine.
+   workflow checks that the tag equals `package.json`, runs typecheck and tests, publishes to npm with provenance
+   (when `NPM_TOKEN` is set) and creates the GitHub release with `eldorlabs-oss-trailspec-X.Y.Z.tgz`.
+6. Check `npm view @eldorlabs-oss/trailspec version` and run `npm install -g @eldorlabs-oss/trailspec` on a clean machine.
 
-A release cannot be un-published cleanly: fix forward with a new patch version and mark the bad release as a
-pre-release or delete it from the releases page.
+A published npm version cannot be replaced: fix forward with a new patch version and `npm deprecate` the bad one.
 
-## Later: the npm registry (optional)
+## First publish by hand
 
-The package is `@eldorlabs/trailspec` (public, scoped). When the npm account works:
-
-1. The npm organization `eldorlabs` must exist and you must be a member with publish rights (`npm org ls eldorlabs`),
-   with two-factor authentication on.
-2. Either `npm login` and `npm publish --access public` (`prepublishOnly` runs the whole test suite first), or create a
-   **granular access token** limited to the `@eldorlabs` scope, save it as the repository secret `NPM_TOKEN` and run the
-   **Publish to npm (manual)** workflow from the Actions tab. Never commit a token.
-3. After it is live (`npm view @eldorlabs/trailspec version`), add `npm install -g @eldorlabs/trailspec` to the
-   README and USER-GUIDE install sections.
+```bash
+npm login                 # the account that is a member of the eldorlabs-oss organization, with 2FA
+npm publish --dry-run     # review the file list
+npm publish               # prepublishOnly runs the whole test suite first; publishConfig makes it public
+```
 
 ## Licensing note
 

@@ -1,6 +1,6 @@
 // Example extension: "Acme" adapts Trailspec to a company. Copy it to ~/.trailspec/extensions/ and edit.
 // Every seam below is optional; register only what you need. See docs/FORKS.md.
-import { defineExtension, EXTENSION_API_VERSION } from '@eldorlabs/trailspec/extensions';
+import { defineExtension, EXTENSION_API_VERSION } from '@eldorlabs-oss/trailspec/extensions';
 
 export default defineExtension({
   name: 'acme',
