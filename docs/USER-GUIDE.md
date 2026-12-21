@@ -229,7 +229,6 @@ trailspec monitor 001           # live dashboard of story 001 (another terminal 
 trailspec monitor               # every story in progress, one line each (←/→ opens one)
 trailspec monitor 001 --once    # one snapshot of the state and exit (also what you get without a terminal)
 trailspec monitor 001 --json    # the same state as JSON, for other tools
-trailspec monitor --demo        # a made-up story that advances on its own, just to see the screen
 ```
 
 The dashboard shows the story's **flow** as outline-only blocks (no filled backgrounds). The state shows in the color

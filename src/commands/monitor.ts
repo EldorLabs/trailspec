@@ -2,7 +2,7 @@ import path from 'node:path';
 import { colorLevel } from '../core/brand.js';
 import { EVENT_STATUSES, appendEvent, type EventStatus } from '../core/events.js';
 import { t } from '../core/i18n.js';
-import { demoFlow, storyFlows, type StoryFlow } from '../core/monitor.js';
+import { storyFlows, type StoryFlow } from '../core/monitor.js';
 import { registry } from '../core/extension-registry.js';
 import { defaultDashboardRenderer, hitTest, nodeIds, type Hit, type Level } from '../core/monitor-render.js';
 import { planRepoFrom, resolveStoryFromCwd } from './phase.js';
@@ -15,10 +15,6 @@ export interface MonitorOptions {
   /** Print one snapshot and exit (also the behavior without a terminal). */
   once?: boolean;
   json?: boolean;
-  /** Made-up story that advances on its own, to preview the screen. */
-  demo?: boolean;
-  /** Which step of the demo a snapshot shows. */
-  demoStep?: number;
   width?: number;
   /** 0 none, 1 = 256 colors, 2 = truecolor. Default: what the terminal supports. */
   level?: Level;
@@ -29,7 +25,6 @@ export interface MonitorOptions {
 const renderer = (): typeof defaultDashboardRenderer => registry.dashboardRenderer() ?? defaultDashboardRenderer;
 
 function loadFlows(options: MonitorOptions): StoryFlow[] {
-  if (options.demo) return [demoFlow(options.demoStep ?? 5)];
   const cwd = path.resolve(options.cwd ?? process.cwd());
   const plan = planRepoFrom(cwd, options.planRepo);
   if (!plan) {
@@ -81,9 +76,8 @@ export async function executeMonitor(options: MonitorOptions): Promise<void> {
   }
 
   const footer = t('q sair · mouse ou ↑/↓ detalhes · ←/→ história · clique fixa · o visão geral');
-  let step = options.demoStep ?? 0;
   let index = 0;
-  let overview = !options.story && !options.demo;
+  let overview = !options.story;
   let hover: string | undefined;
   let pinned: string | undefined;
   let hits: Hit[] = [];
@@ -91,7 +85,7 @@ export async function executeMonitor(options: MonitorOptions): Promise<void> {
   const focus = (): string | undefined => hover ?? pinned;
 
   const draw = (): void => {
-    flowsNow = loadFlows({ ...options, demoStep: step });
+    flowsNow = loadFlows(options);
     const width = process.stdout.columns ?? 120;
     const level = colorLevel() as Level;
     if (index >= flowsNow.length) index = Math.max(0, flowsNow.length - 1);
@@ -111,7 +105,6 @@ export async function executeMonitor(options: MonitorOptions): Promise<void> {
   stdin.resume();
   stdin.setEncoding('utf8');
   let timer: NodeJS.Timeout | undefined;
-  let tick = 0;
   await new Promise<void>((resolve) => {
     const finish = (): void => {
       if (timer) clearInterval(timer);
@@ -172,8 +165,6 @@ export async function executeMonitor(options: MonitorOptions): Promise<void> {
     stdin.on('data', onData);
     draw();
     timer = setInterval(() => {
-      tick += 1;
-      if (options.demo && tick % 2 === 0) step += 1;
       draw();
     }, 1000);
   });

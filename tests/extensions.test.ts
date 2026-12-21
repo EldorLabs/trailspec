@@ -16,7 +16,7 @@ import { EXTENSION_API_VERSION, defineExtension, type EventStore, type Extension
 import { extensionFiles, loadExtensions } from '../src/core/extension-loader.js';
 import { registerExtension, registry, resetExtensions } from '../src/core/extension-registry.js';
 import { appendEvent, readEvents } from '../src/core/events.js';
-import { demoFlow } from '../src/core/monitor.js';
+import { demoFlow } from './fixtures/demo-flow.js';
 import { renderDashboard } from '../src/core/monitor-render.js';
 import { installSkillsForRole } from '../src/core/template-installer.js';
 import { getDriver } from '../src/core/agent-drivers.js';
@@ -336,9 +336,9 @@ test('end to end in a real CLI process: the example extension changes the dashbo
   assert.match(listed.stdout, /acme/);
   assert.match(listed.stdout, /guard-rule:no-prod-config/);
 
-  const demo = run(os.tmpdir(), undefined, 'monitor', '--demo', '--once');
-  assert.match(demo.stdout, /acme-flow/);
-  assert.match(demo.stdout, /■━■━▲/);
+  const board = run(w.plan, undefined, 'monitor', '3', '--once');
+  assert.match(board.stdout, /acme-flow/);
+  assert.match(board.stdout, /■━■━▲/);
 
   const blocked = run(w.plan, JSON.stringify({ cwd: w.plan, tool_name: 'Write', tool_input: { file_path: path.join(w.plan, 'config', 'production.yaml') } }), 'hook', 'pre-tool-use', '--agent', 'claude');
   assert.equal(blocked.status, 2, blocked.stderr);

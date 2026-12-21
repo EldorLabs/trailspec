@@ -11,7 +11,8 @@ import { planLaunch } from '../src/commands/launch.js';
 import { executeInit } from '../src/commands/init.js';
 import { checkPhase, finishStory, startPhase } from '../src/commands/phase.js';
 import { appendEvent, eventsFile, readEvents } from '../src/core/events.js';
-import { buildStoryFlow, demoFlow } from '../src/core/monitor.js';
+import { buildStoryFlow } from '../src/core/monitor.js';
+import { demoFlow } from './fixtures/demo-flow.js';
 import { describeNode, hitTest, layoutDashboard, layoutOverview, nodeIds, renderDashboard, renderFlow, renderOverview } from '../src/core/monitor-render.js';
 import { parseTerminalInput } from '../src/commands/monitor.js';
 import { resolveStoryDir } from '../src/core/story-stage.js';
@@ -211,7 +212,7 @@ test('snapshot: a story id shows its dashboard, no id lists the stories in progr
   assert.throws(() => snapshotMonitor({ cwd: os.tmpdir() }));
 });
 
-test('CLI: trailspec event + monitor --once/--json/--demo work end to end', { skip: !hasGit }, () => {
+test('CLI: trailspec event + monitor --once/--json work end to end', { skip: !hasGit }, () => {
   const w = workspace();
   const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
   const run = (cwd: string, ...args: string[]) => spawnSync(process.execPath, [cli, ...args], { cwd, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } });
@@ -225,9 +226,6 @@ test('CLI: trailspec event + monitor --once/--json/--demo work end to end', { sk
   const json = JSON.parse(run(w.plan, 'monitor', '--json').stdout) as Array<{ id: string; pr: { state: string } }>;
   assert.equal(json[0]!.id, '007-cupom');
   assert.equal(json[0]!.pr.state, 'running');
-  const demo = run(os.tmpdir(), 'monitor', '--demo', '--once');
-  assert.equal(demo.status, 0, demo.stderr);
-  assert.match(demo.stdout, /Cupom de desconto/);
   assert.equal(run(w.plan, 'event', '7', 'pr', 'quebrado').status, 1);
 });
 

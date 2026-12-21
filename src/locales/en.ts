@@ -375,7 +375,6 @@ export const en: Record<string, string> = {
   "ID curto (001), nome da pasta ou caminho; sem nada, todas as histórias em andamento": "Short id (001), folder name or path; with nothing, every story in progress",
   "Mostra uma foto do estado e sai": "Print one snapshot of the state and exit",
   "Imprime o estado em JSON": "Print the state as JSON",
-  "Mostra uma história de mentira que avança sozinha, só para ver a tela": "Show a made-up story that advances on its own, just to see the screen",
   "Publica no painel o que só o orquestrador sabe (PR, pipeline, correção, subagentes).": "Publishes to the dashboard what only the orchestrator knows (PR, pipeline, correction, subagents).",
   "ID curto (001), nome da pasta ou caminho": "Short id (001), folder name or path",
   "Uma fase (phase-2) ou uma etapa (docs, pr, ci, correction)": "A phase (phase-2) or a stage (docs, pr, ci, correction)",

@@ -230,7 +230,6 @@ trailspec monitor 001           # painel ao vivo da história 001 (outro termina
 trailspec monitor               # todas as histórias em andamento, uma linha cada (←/→ abre uma)
 trailspec monitor 001 --once    # uma foto do estado e sai (também é o que sai sem terminal)
 trailspec monitor 001 --json    # o mesmo estado em JSON, para outras ferramentas
-trailspec monitor --demo        # uma história de mentira que avança sozinha, só para ver a tela
 ```
 
 O painel mostra o **fluxo** da história como blocos só de contorno (sem fundo preenchido). O estado aparece na cor

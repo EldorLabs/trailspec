@@ -712,15 +712,13 @@ export function buildProgram(): Command {
     .argument('[história]', t('ID curto (001), nome da pasta ou caminho; sem nada, todas as histórias em andamento'))
     .option('--once', t('Mostra uma foto do estado e sai'))
     .option('--json', t('Imprime o estado em JSON'))
-    .option('--demo', t('Mostra uma história de mentira que avança sozinha, só para ver a tela'))
     .option('--plan-repo <path>', t('Caminho do repositório Control Plane'))
-    .action(async (historia: string | undefined, opts: { once?: boolean; json?: boolean; demo?: boolean; planRepo?: string }) => {
+    .action(async (historia: string | undefined, opts: { once?: boolean; json?: boolean; planRepo?: string }) => {
       await executeMonitor({
         ...(historia ? { story: historia } : {}),
         ...(opts.planRepo ? { planRepo: opts.planRepo } : {}),
         ...(opts.once ? { once: true } : {}),
         ...(opts.json ? { json: true } : {}),
-        ...(opts.demo ? { demo: true } : {}),
       });
     });
 
