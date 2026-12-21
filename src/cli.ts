@@ -17,11 +17,12 @@ import { executeRepos, type ReposAction } from './commands/repos.js';
 import { executeRoles } from './commands/roles.js';
 import { ROUTABLE_ROLES, isRoutableRole } from './core/roles.js';
 import { executeUpdate } from './commands/update.js';
-import { checkPhase, finishStory, nearestConfig, phaseStatus, startPhase, type PhaseOutcome } from './commands/phase.js';
+import { checkPhase, finishStory, nearestConfig, phaseStatus, resolveStoryFromCwd, startPhase, type PhaseOutcome } from './commands/phase.js';
 import { resolveLink } from './core/code-repos.js';
 import { runMigrateCleanupFlow } from './commands/migrate-cleanup-flow.js';
 import { executeDoctor } from './commands/doctor.js';
 import { executeDocs } from './commands/docs.js';
+import { executeEvent, executeMonitor } from './commands/monitor.js';
 import { createStoryFromSource } from './core/story-intake.js';
 import { executeLaunch, type LaunchKind } from './commands/launch.js';
 import {
@@ -105,6 +106,7 @@ async function intakeShortcut(arquivo: string | undefined, opts: IntakeCliOption
         const created = createStoryFromSource({ planRepo: planDir, ...(arquivo ? { source: path.resolve(arquivo) } : {}), ...(opts.title ? { title: opts.title } : {}) });
         storyRel = created.storyRel;
         console.log(t('História criada: {story}', { story: path.join(planDir, created.storyRel) }));
+        console.log(t('ID da história: {id} (acompanhe com: trailspec monitor {id})', { id: path.basename(created.storyDir).split('-')[0]! }));
       }
     }
     if (opts.launch === false) {
@@ -703,6 +705,49 @@ export function buildProgram(): Command {
     });
 
   program
+    .command('monitor')
+    .description(t('Painel da história no terminal: fluxo, fases em paralelo, repositórios e atividade, ao vivo.'))
+    .argument('[história]', t('ID curto (001), nome da pasta ou caminho; sem nada, todas as histórias em andamento'))
+    .option('--once', t('Mostra uma foto do estado e sai'))
+    .option('--json', t('Imprime o estado em JSON'))
+    .option('--demo', t('Mostra uma história de mentira que avança sozinha, só para ver a tela'))
+    .option('--plan-repo <path>', t('Caminho do repositório Control Plane'))
+    .action(async (historia: string | undefined, opts: { once?: boolean; json?: boolean; demo?: boolean; planRepo?: string }) => {
+      await executeMonitor({
+        ...(historia ? { story: historia } : {}),
+        ...(opts.planRepo ? { planRepo: opts.planRepo } : {}),
+        ...(opts.once ? { once: true } : {}),
+        ...(opts.json ? { json: true } : {}),
+        ...(opts.demo ? { demo: true } : {}),
+      });
+    });
+
+  program
+    .command('event')
+    .description(t('Publica no painel o que só o orquestrador sabe (PR, pipeline, correção, subagentes).'))
+    .argument('<história>', t('ID curto (001), nome da pasta ou caminho'))
+    .argument('<alvo>', t('Uma fase (phase-2) ou uma etapa (docs, pr, ci, correction)'))
+    .argument('<estado>', t('waiting, running, done ou failed'))
+    .option('--repo <nome>', t('Repositório a que o evento se refere'))
+    .option('--agents <n>', t('Subagentes trabalhando em paralelo neste alvo'), (v) => Number.parseInt(v, 10))
+    .option('--attempt <n>', t('Número da tentativa'), (v) => Number.parseInt(v, 10))
+    .option('--note <texto>', t('Observação curta (ex.: Sonar reprovou)'))
+    .option('--plan-repo <path>', t('Caminho do repositório Control Plane'))
+    .action((historia: string, alvo: string, estado: string, opts: { repo?: string; agents?: number; attempt?: number; note?: string; planRepo?: string }) => {
+      const result = executeEvent({
+        story: historia,
+        target: alvo,
+        status: estado,
+        ...(opts.repo ? { repo: opts.repo } : {}),
+        ...(opts.agents !== undefined ? { agents: opts.agents } : {}),
+        ...(opts.attempt !== undefined ? { attempt: opts.attempt } : {}),
+        ...(opts.note ? { note: opts.note } : {}),
+        ...(opts.planRepo ? { planRepo: opts.planRepo } : {}),
+      });
+      console.log(t('Evento registrado: {story} · {target} · {status}', { story: result.story, target: alvo, status: estado }));
+    });
+
+  program
     .command('doctor')
     .description(t('Verifica a instalação do Trailspec (skills, instruções, hook, binários, índice); --fix corrige.'))
     .option('--dir <path>', t('Diretório do repositório (padrão: diretório atual)'))
@@ -824,7 +869,15 @@ export function buildProgram(): Command {
     .description('Valida o schema do handoff.yaml e as regras de File-Affinity Scheduling.')
     .argument('<story-path>', t('Caminho da pasta da história ou do arquivo handoff.yaml'))
     .action((storyPath: string) => {
-      const result = executeValidate(storyPath);
+      let target = storyPath;
+      if (!fs.existsSync(storyPath)) {
+        try {
+          target = resolveStoryFromCwd(storyPath, process.cwd());
+        } catch {
+          /* keep the original path: the validator reports it */
+        }
+      }
+      const result = executeValidate(target);
       console.log(
         t(`[trailspec validate] OK: {story_id} ({orderedPhases} fases válidas, max_retries={max_retries}).`, { story_id: result.handoff.story_id, orderedPhases: result.orderedPhases.length, max_retries: result.handoff.quality_gates.max_retries })
       );

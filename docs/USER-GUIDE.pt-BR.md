@@ -219,6 +219,51 @@ por você.**
 
 ---
 
+## 5.1 Acompanhar uma história: `monitor` e `event`
+
+Cada história tem um ID curto, o número da pasta (`001` em `001-cupom`). Em **todos** os comandos que recebem uma
+história você pode usar só o número: `trailspec run 1`, `refine 001`, `validate 1`, `close 1`. Quando o Trailspec
+cria uma história (`refine <arquivo>`), ele mostra o ID e a dica de como acompanhar.
+
+```bash
+trailspec monitor 001           # painel ao vivo da história 001 (outro terminal ou painel do tmux)
+trailspec monitor               # todas as histórias em andamento, uma linha cada (←/→ abre uma)
+trailspec monitor 001 --once    # uma foto do estado e sai (também é o que sai sem terminal)
+trailspec monitor 001 --json    # o mesmo estado em JSON, para outras ferramentas
+trailspec monitor --demo        # uma história de mentira que avança sozinha, só para ver a tela
+```
+
+O painel mostra o **fluxo** da história, com uma cor por estado: amarelo = aguardando, azul = executando,
+verde = concluída, vermelho = falhou ou em ciclo de correção.
+
+```
+ Ref. Negocial ──▶ Ref. Técnico ──▶ Implementação ──┬─▶ phase-1 · api  ✔
+                                                    ├─▶ phase-2 · api  ● ×3   (3 subagentes)
+                                                    └─▶ phase-3 · web  ◌ ──▶ Documentação ──▶ PR ──▶ FIM
+                                                                              ▲                │
+                                                                              └─ Correção ◀────┘
+```
+
+Abaixo do fluxo vêm o resumo (fases concluídas, repositórios, fases em paralelo, subagentes, retentativas), a
+lista de fases com a tentativa atual e a atividade recente. Teclas: `q` sai, `←`/`→` troca de história, `o` volta à
+visão geral. Se o terminal for estreito, o fluxo vira uma lista vertical com as mesmas cores.
+
+**De onde vêm os dados.** O Trailspec escreve sozinho o que ele sabe: o estágio do refinamento (pelos arquivos da
+história) e cada fase (`phase start`, `check`, `finish`), no log `.trailspec/events.jsonl` do repositório de
+planejamento (fora do Git). Com vários repositórios, tudo cai no mesmo log, então o painel junta os repositórios.
+O que **só o orquestrador sabe** (PR, pipeline, correção, quantos subagentes) ele publica com `trailspec event`:
+
+```bash
+trailspec event 001 phase-2 running --agents 3 --repo api    # selo ×3 na fase
+trailspec event 001 pr running --note "pipeline rodando"     # bloco PR
+trailspec event 001 ci failed --note "Sonar reprovou"        # entra o ciclo de Correção (vermelho)
+trailspec event 001 docs done
+```
+
+`<alvo>` é o ID de uma fase do `handoff.yaml` ou uma etapa livre (`docs`, `pr`, `ci`, `correction`); `<estado>` é
+`waiting`, `running`, `done` ou `failed`. Qualquer agente ou script pode chamar, em qualquer CLI: é um comando de
+terminal comum, que também roda a partir do repositório de código.
+
 ## 5. Memória e economia de tokens
 
 - `trailspec memory index` reconstrói o índice; `trailspec memory query "…" --json` consulta. É local e
@@ -386,6 +431,8 @@ O `bootstrap` e o `refine` aceitam as mesmas opções (e `--plan-repo`).
 | `run <história>` | Abre o agente no código para executar a história |
 | `phase start/check/finish/status` | As ferramentas que o agente usa durante a execução |
 | `close <história>` | Fecha uma história feita fora do fluxo |
+| `monitor [história]` | Painel ao vivo no terminal (fluxo colorido, fases em paralelo, atividade) |
+| `event <história> <alvo> <estado>` | Publica no painel PR, pipeline, correção, subagentes |
 | `status` | Estágio de cada história e próximo passo |
 | `memory index/query` | Índice e busca da memória |
 | `checkpoint` | Guarda a conversa na memória antes do `/clear` |

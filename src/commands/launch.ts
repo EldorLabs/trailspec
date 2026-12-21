@@ -5,6 +5,7 @@ import { isBinaryAvailable, resolveBinaryExecutable } from '../core/agent-adapte
 import { t } from '../core/i18n.js';
 import { codeRepoPaths } from '../core/code-repos.js';
 import { readTrailspecConfig } from '../core/template-installer.js';
+import { resolveStoryDir } from '../core/story-stage.js';
 import { locateFromStory, nearestConfig } from './phase.js';
 
 /**
@@ -70,6 +71,17 @@ function pickDriver(agent: string | undefined, dir: string): AgentDriver {
   return chosen;
 }
 
+/** `001` or `001-cupom` becomes `stories/001-cupom` when the folder exists; anything else is passed through. */
+function storyRelative(planDir: string, storyPath: string, cwd: string): string {
+  try {
+    const dir = resolveStoryDir(storyPath, planDir, cwd);
+    const rel = path.relative(planDir, dir).split(path.sep).join('/');
+    return rel.startsWith('..') ? storyPath : rel;
+  } catch {
+    return storyPath;
+  }
+}
+
 export function planLaunch(options: LaunchOptions): LaunchPlan {
   const cwd = path.resolve(options.cwd ?? process.cwd());
   let workDir: string;
@@ -91,7 +103,7 @@ export function planLaunch(options: LaunchOptions): LaunchPlan {
     workDir = planDir;
     if (options.kind === 'intake') argument = options.storyPath ?? '';
     if (options.kind === 'refine') {
-      argument = options.storyPath ?? '';
+      argument = options.storyPath ? storyRelative(planDir, options.storyPath, cwd) : '';
     }
     if (options.kind === 'bootstrap' && codeRepoPaths(planDir, readTrailspecConfig(planDir)).length === 0) {
       throw new Error(t('Nenhum repositório de código vinculado a este plano. Rode `trailspec repos add <caminho>`.'));

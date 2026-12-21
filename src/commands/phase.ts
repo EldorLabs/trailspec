@@ -19,6 +19,7 @@ import { orderPhasesTopologically, parseAndValidateHandoff } from '../core/hando
 import { t } from '../core/i18n.js';
 import { createInitialLedger, getLedgerPath, loadLedger, saveLedger, verifyLedgerEvidences } from '../core/ledger.js';
 import { rebuildIndex } from '../core/memory-index.js';
+import { appendEvent } from '../core/events.js';
 import { resolveStoryDir } from '../core/story-stage.js';
 import { isMultiRepo, pendingCrossRepoDeps, pickTarget, repoResultFile, resolveTargetsAbsolute, sliceHandoff } from '../core/targets.js';
 import { readTrailspecConfig } from '../core/template-installer.js';
@@ -111,6 +112,21 @@ export function nearestConfig(start: string): { dir: string; config: NonNullable
     current = parent;
   }
   return undefined;
+}
+
+/** Control Plane of `cwd`: the plan itself, or the one a code repository links to. */
+export function planRepoFrom(cwd: string, explicit?: string): string | undefined {
+  if (explicit) return path.resolve(cwd, explicit);
+  const near = nearestConfig(cwd);
+  const config = near?.config;
+  if (config?.role === 'control-plane') return near!.dir;
+  return config?.plan_repo ? resolveLink(near!.dir, config.plan_repo) : undefined;
+}
+
+/** A story folder from a path, a folder name or a short id (`001`), looked up from `cwd`. */
+export function resolveStoryFromCwd(storyPath: string, cwd: string, planRepo?: string): string {
+  const plan = planRepoFrom(cwd, planRepo);
+  return resolveStoryDir(storyPath, plan ?? cwd, cwd);
 }
 
 export function locateFromStory(storyPath: string, cwd: string, repoName?: string): Located {
@@ -215,6 +231,17 @@ export interface PhaseStartOptions {
   repo?: string;
 }
 
+/** Phase events go to the plan's log so the monitor sees every repository of a story. */
+function emitPhase(located: Pick<Located, 'planRepo' | 'storyDir' | 'handoff' | 'targetRepo'>, id: string, status: 'running' | 'done' | 'failed', extra: { attempt?: number; max?: number; note?: string } = {}): void {
+  appendEvent(located.planRepo, {
+    story: path.basename(located.storyDir),
+    target: id,
+    status,
+    repo: located.handoff.target_name ?? path.basename(located.targetRepo),
+    ...extra,
+  });
+}
+
 export function startPhase(options: PhaseStartOptions = {}): PhaseOutcome {
   const cwd = path.resolve(options.cwd ?? process.cwd());
   let located: Located;
@@ -297,6 +324,7 @@ export function startPhase(options: PhaseStartOptions = {}): PhaseOutcome {
   state.status = 'in_progress';
   saveLedger(targetRepo, ledger);
   writeCurrentTaskProjection(targetRepo, handoff, phase);
+  emitPhase(located, phase.id, 'running', { attempt: state.retries_used + 1, max: handoff.quality_gates.max_retries + 1 });
 
   return { exitCode: 0, text: brief(handoff, phase, state.retries_used, phases.length, index) };
 }
@@ -305,7 +333,8 @@ export async function checkPhase(options: { cwd?: string } = {}): Promise<PhaseO
   const repo = findStateRepo(options.cwd ?? process.cwd());
   const ledger = repo ? loadLedger(repo) : null;
   if (!repo || !ledger) return { exitCode: 1, text: t('Nenhuma execução em andamento. Rode `trailspec phase start <história>` primeiro.') };
-  const { handoff, targetRepo } = locateFromLedger(ledger);
+  const located = locateFromLedger(ledger);
+  const { handoff, targetRepo } = located;
   const state = ledger.phases.find((p) => p.status === 'in_progress');
   const phase = handoff.phases.find((p) => p.id === state?.id);
   if (!state || !phase) return { exitCode: 1, text: t('Nenhuma fase aberta. Rode `trailspec phase start`.') };
@@ -330,7 +359,7 @@ export async function checkPhase(options: { cwd?: string } = {}): Promise<PhaseO
   }
 
   const max = handoff.quality_gates.max_retries;
-  return runGates(ledger, state, phase, handoff, targetRepo, max);
+  return runGates(ledger, state, phase, handoff, targetRepo, max, located);
 }
 
 async function runGates(
@@ -339,7 +368,8 @@ async function runGates(
   phase: PhaseSpec,
   handoff: HandoffContract,
   targetRepo: string,
-  max: number
+  max: number,
+  located: Located
 ): Promise<PhaseOutcome> {
   const gate = await runQualityGateCommands(phase.acceptance_commands, handoff.quality_gates.secops_check_command, targetRepo);
   state.acceptance_results = gate.acceptanceResults;
@@ -349,6 +379,7 @@ async function runGates(
     state.status = 'passed';
     fs.rmSync(snapshotPath(targetRepo), { force: true });
     saveLedger(targetRepo, ledger);
+    emitPhase(located, phase.id, 'done', { attempt: state.retries_used + 1, max: max + 1 });
     const remaining = ledger.phases.filter((p) => p.status !== 'passed').length;
     return {
       exitCode: 0,
@@ -378,6 +409,7 @@ async function runGates(
     ledger.status = 'escalated';
     ledger.halt_reason = evaluation.reason;
     saveLedger(targetRepo, ledger);
+    emitPhase(located, phase.id, 'failed', { attempt: state.retries_used + 1, max: max + 1, note: evaluation.reason });
     return {
       exitCode: 2,
       text: [
@@ -391,6 +423,7 @@ async function runGates(
 
   state.retries_used += 1;
   saveLedger(targetRepo, ledger);
+  emitPhase(located, phase.id, 'failed', { attempt: state.retries_used, max: max + 1, note: gate.failedCommand ?? 'quality_gate' });
   return {
     exitCode: 1,
     text: [
@@ -450,6 +483,7 @@ export function finishStory(options: PhaseFinishOptions = {}): PhaseOutcome {
   if (!evidence.valid) {
     return { exitCode: 1, text: t(`Evidências obrigatórias ausentes em state.json:\n- {missing}`, { missing: evidence.missing.join('\n- ') }) };
   }
+  appendEvent(planRepo, { story: path.basename(storyDir), target: 'docs', status: 'done', repo: handoff.target_name ?? path.basename(targetRepo) });
   cleanupEphemeralTrailspecFiles(targetRepo);
   fs.rmSync(snapshotPath(targetRepo), { force: true });
   try {

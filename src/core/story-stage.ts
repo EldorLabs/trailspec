@@ -161,5 +161,14 @@ export function resolveStoryDir(storyPath: string, planRepo: string, cwd = proce
   for (const c of candidates) {
     if (fs.existsSync(c) && fs.statSync(c).isDirectory()) return c;
   }
+  // Short id: `1` or `001` finds `stories/001-<name>`.
+  if (/^\d+$/.test(storyPath)) {
+    const storiesDir = path.join(planRepo, 'stories');
+    const wanted = Number(storyPath);
+    const hit = fs.existsSync(storiesDir)
+      ? fs.readdirSync(storiesDir, { withFileTypes: true }).find((e) => e.isDirectory() && /^\d+-/.test(e.name) && Number(e.name.split('-')[0]) === wanted)
+      : undefined;
+    if (hit) return path.join(storiesDir, hit.name);
+  }
   throw new Error(t(`História não encontrada: {storyPath} (procurado em {candidates})`, { storyPath: storyPath, candidates: candidates.join(', ') }));
 }

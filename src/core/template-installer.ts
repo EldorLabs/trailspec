@@ -366,6 +366,7 @@ export const CONTROL_PLANE_IGNORED = [
   '.trailspec/index.db',
   '.trailspec/index.db-*',
   '.trailspec/hook-state.json',
+  '.trailspec/events.jsonl',
   '.trailspec/backup.zip',
   '.trailspec/logs/',
   '.trailspec/*.log',

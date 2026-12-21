@@ -218,6 +218,52 @@ command that calls the model for you.**
 
 ---
 
+## 5.1 Following a story: `monitor` and `event`
+
+Each story has a short ID, the folder number (`001` in `001-cupom`). In **every** command that takes a story you
+can use just the number: `trailspec run 1`, `refine 001`, `validate 1`, `close 1`. When Trailspec creates a story
+(`refine <file>`), it prints the ID and how to follow it.
+
+```bash
+trailspec monitor 001           # live dashboard of story 001 (another terminal or tmux pane)
+trailspec monitor               # every story in progress, one line each (←/→ opens one)
+trailspec monitor 001 --once    # one snapshot of the state and exit (also what you get without a terminal)
+trailspec monitor 001 --json    # the same state as JSON, for other tools
+trailspec monitor --demo        # a made-up story that advances on its own, just to see the screen
+```
+
+The dashboard shows the story's **flow**, one color per state: yellow = waiting, blue = running, green = done,
+red = failed or in a correction cycle.
+
+```
+ Business ref. ──▶ Technical ref. ──▶ Implementation ──┬─▶ phase-1 · api  ✔
+                                                       ├─▶ phase-2 · api  ● ×3   (3 subagents)
+                                                       └─▶ phase-3 · web  ◌ ──▶ Documentation ──▶ PR ──▶ END
+                                                                                 ▲                 │
+                                                                                 └─ Correction ◀───┘
+```
+
+Below the flow come the summary (phases done, repositories, phases in parallel, subagents, retries), the phase
+list with the current attempt and the recent activity. Keys: `q` quits, `←`/`→` switches story, `o` goes back to
+the overview. On a narrow terminal the flow becomes a vertical list with the same colors.
+
+**Where the data comes from.** Trailspec writes what it knows by itself: the refinement stage (from the story's
+files) and each phase (`phase start`, `check`, `finish`), into the `.trailspec/events.jsonl` log of the planning
+repository (not in Git). With several repositories everything lands in the same log, so the dashboard joins them.
+What **only the orchestrator knows** (PR, pipeline, correction, how many subagents) it publishes with
+`trailspec event`:
+
+```bash
+trailspec event 001 phase-2 running --agents 3 --repo api    # ×3 badge on the phase
+trailspec event 001 pr running --note "pipeline running"     # PR block
+trailspec event 001 ci failed --note "Sonar rejected it"     # the Correction cycle appears (red)
+trailspec event 001 docs done
+```
+
+`<target>` is a phase ID from the `handoff.yaml` or a free stage (`docs`, `pr`, `ci`, `correction`); `<state>` is
+`waiting`, `running`, `done` or `failed`. Any agent or script can call it, in any CLI: it is a plain terminal
+command, and it also works from the code repository.
+
 ## 5. Memory and token savings
 
 - `trailspec memory index` rebuilds the index; `trailspec memory query "…" --json` queries it. It is local and
@@ -383,6 +429,8 @@ trailspec run 001-x --dry-run           # only show the command that would be op
 | `run <story>` | Opens the agent in the code to execute the story |
 | `phase start/check/finish/status` | The tools the agent uses during execution |
 | `close <story>` | Closes a story done outside the flow |
+| `monitor [story]` | Live terminal dashboard (colored flow, parallel phases, activity) |
+| `event <story> <target> <state>` | Publishes PR, pipeline, correction, subagents to the dashboard |
 | `status` | Stage of each story and next step |
 | `memory index/query` | Memory index and search |
 | `checkpoint` | Saves the conversation in memory before `/clear` |
