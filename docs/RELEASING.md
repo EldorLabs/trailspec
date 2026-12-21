@@ -11,11 +11,17 @@ npm install -g @eldorlabs-oss/trailspec
 ## Once
 
 1. The npm organization `eldorlabs-oss` (free plan, public packages) and your account as a member with publish
-   rights (`npm org ls eldorlabs-oss`). Two-factor authentication by authenticator app, not by e-mail.
-2. The first publish is done by hand (below), because a token limited to a package needs the package to exist.
-3. Then create a **granular access token** on npmjs.com (read and write, package `@eldorlabs-oss/trailspec`, short expiry) and save
-   it as the repository secret `NPM_TOKEN` (GitHub: Settings, Secrets and variables, Actions). Never commit a token.
-   Without the secret the workflow still creates the GitHub release but skips npm.
+   rights (`npm org ls eldorlabs-oss`). Two-factor authentication by authenticator app, not by e-mail, and a
+   verified e-mail address.
+2. On npmjs.com create a **granular access token** with read and write permission on the **scope** `@eldorlabs-oss`
+   (not on a single package: a per-package token needs the package to exist, a scope token can create it), a short
+   expiry, and save it as the repository secret `NPM_TOKEN` (GitHub: Settings, Secrets and variables, Actions).
+   Never commit a token. Without the secret the workflow still creates the GitHub release but skips npm.
+3. The first version can go out through the pipeline (push the tag, below). If the token is refused, fall back to
+   the manual first publish at the end of this page.
+4. Afterwards switch to **trusted publishing**: on the package's settings page at npmjs.com authorize the
+   repository `EldorLabs/trailspec` and the workflow `release.yml`; GitHub then publishes through OIDC and you can
+   delete `NPM_TOKEN`. (It can only be configured once the package exists.)
 
 ## Each release
 
@@ -38,7 +44,7 @@ npm install -g @eldorlabs-oss/trailspec
 
 A published npm version cannot be replaced: fix forward with a new patch version and `npm deprecate` the bad one.
 
-## First publish by hand
+## Manual publish (fallback)
 
 ```bash
 npm login                 # the account that is a member of the eldorlabs-oss organization, with 2FA
