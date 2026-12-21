@@ -35,6 +35,14 @@ Tudo é Markdown + YAML versionado no Git: legível, auditável com `git diff`, 
 Requer **Node.js 22.13+** e Git.
 
 ```bash
+npm install -g https://github.com/EldorLabs/trailspec/releases/latest/download/eldorlabs-trailspec.tgz
+trailspec --version
+```
+
+Para atualizar, rode o mesmo comando de novo. Para fixar uma versão, use o link da release dela
+(`.../releases/download/v0.1.0/eldorlabs-trailspec-0.1.0.tgz`). Ou compile a partir do código:
+
+```bash
 git clone https://github.com/EldorLabs/trailspec.git
 cd trailspec
 npm install && npm run build && npm link

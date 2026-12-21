@@ -1,17 +1,16 @@
 name: Release
 
-# Publishes to npm when a version tag (v0.1.0) is pushed. The tag must match package.json.
-# Needs the repository secret NPM_TOKEN (an npm automation/granular token with publish rights on @eldorlabs).
+# Publishes a GitHub release with the installable package when a version tag (v0.1.0) is pushed.
+# Uses only the GITHUB_TOKEN GitHub provides; no secrets to create. The tag must match package.json.
 on:
   push:
     tags: ['v*']
 
 permissions:
-  contents: read
-  id-token: write # npm provenance
+  contents: write
 
 jobs:
-  publish:
+  release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,15 +18,27 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          registry-url: https://registry.npmjs.org
       - name: Tag matches package.json
         run: |
           TAG="${GITHUB_REF_NAME#v}"
           VERSION="$(node -p "require('./package.json').version")"
           test "$TAG" = "$VERSION" || { echo "Tag v$TAG does not match package.json $VERSION"; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - run: npm publish --provenance --access public
+      - name: Pack
+        run: |
+          npm pack --ignore-scripts
+          # A stable name so ".../releases/latest/download/eldorlabs-trailspec.tgz" always works.
+          cp "eldorlabs-trailspec-${VERSION}.tgz" eldorlabs-trailspec.tgz
+      - name: Release notes from the changelog
+        run: |
+          awk -v v="$VERSION" '/^## \[/{p=0} index($0,"## [" v "]")==1{p=1; next} p' CHANGELOG.md > notes.md
+          test -s notes.md || echo "Trailspec ${VERSION}" > notes.md
+      - name: Create the release
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "eldorlabs-trailspec-${VERSION}.tgz" eldorlabs-trailspec.tgz \
+            --title "Trailspec ${VERSION}" --notes-file notes.md

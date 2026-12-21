@@ -72,7 +72,16 @@ right skill: nobody has to memorize command names.
 
 ## Getting started
 
-> Not on npm yet. For now, install from source:
+Install the latest release straight from GitHub (no registry account or token needed):
+
+```bash
+npm install -g https://github.com/EldorLabs/trailspec/releases/latest/download/eldorlabs-trailspec.tgz
+
+# inside your product's planning repository:
+trailspec init
+```
+
+Or build from source:
 
 ```bash
 git clone https://github.com/EldorLabs/trailspec.git

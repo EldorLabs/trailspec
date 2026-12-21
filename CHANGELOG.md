@@ -2,7 +2,7 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versionamento semântico.
 
-## [Não lançado]
+## [0.1.0] - 2026-12-21
 
 ### Adicionado
 - `trailspec config export` / `config import`: levam os seus drivers de agente (e, opcionalmente, as extensões) para um colega em um arquivo ou link https. Credenciais ficam de fora, extensões (código) exigem opt-in dos dois lados com hash e confirmação, e nada é gravado antes de tudo ser validado. A origem pode ser arquivo, pasta, link https ou um repositório Git da empresa (`--ref` fixa tag/commit, `--file` escolhe o arquivo; mostra o commit lido).
