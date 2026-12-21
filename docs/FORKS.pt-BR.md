@@ -240,32 +240,41 @@ ao atualizar.
 
 ## 5. Licença e atribuição
 
-O Trailspec é distribuído sob a **licença MIT** (arquivo `LICENSE`, copyright EldorLabs). Resumo prático:
+O Trailspec é distribuído sob a **Trailspec License (MIT + Atribuição)** (arquivo `LICENSE`, copyright EldorLabs,
+https://eldorlabs.com). É a licença MIT com uma condição a mais: a atribuição permanece. Resumo prático:
 
-**Você pode:** usar, copiar, modificar, fundir, publicar, distribuir, sublicenciar e vender cópias, inclusive em
-produtos comerciais e fechados da sua empresa, sem pedir autorização nem pagar.
+**Você pode:** usar, copiar, modificar, mesclar, publicar, distribuir, sublicenciar e vender cópias, inclusive nos
+produtos comerciais e fechados da sua empresa, sem pedir permissão nem pagar. Mude comportamento, temas, cores,
+comandos, textos, drivers, skills e extensões à vontade, e renomeie o seu pacote.
 
-**Você deve:** manter o aviso de copyright e o texto da licença MIT em **todas as cópias ou partes
-substanciais** do software que distribuir (no código-fonte e, quando distribuir binários/pacotes, junto deles,
-por exemplo num arquivo `LICENSE` ou `THIRD-PARTY-NOTICES`). Se o seu fork é interno e não é distribuído para
-fora da empresa, a obrigação prática é manter o `LICENSE` no repositório.
+**Você deve manter, em toda cópia e fork:**
+
+- o aviso de copyright e o texto da licença (`LICENSE`);
+- **a atribuição à EldorLabs na interface**: a linha `Trailspec · EldorLabs · eldorlabs.com` que a ajuda, o banner
+  do `init` e o painel imprimem (`src/core/attribution.ts`). Nenhuma configuração de tema, renderizador ou extensão a
+  desliga, e um fork também não deve;
+- **o aviso da EldorLabs no topo dos arquivos de contrato** (`src/core/contracts.ts`, `src/core/agent-drivers.ts`,
+  `src/core/types.ts` e os arquivos de extensão que o carregam) e as interfaces que eles definem. Você pode estender
+  os contratos; não remova nem renomeie o que existe de um jeito que quebre as implementações atuais.
+
+Você pode colocar o seu nome e logo **ao lado** da atribuição ("Adaptado pela Acme a partir do Trailspec, da
+EldorLabs"), nunca no lugar dela, e não pode apresentar o software como feito por outra pessoa.
+
+**Nomes:** "Trailspec" e "EldorLabs" e seus logos não são licenciados como nome de produto derivado. Se publicar com
+outro nome, diga no README que é baseado no Trailspec, da EldorLabs, e linke o original.
 
 **O software é fornecido "como está"**, sem garantia: a responsabilidade pelo uso é sua.
 
-**Boas práticas (não são exigências da MIT, mas evitam confusão):**
+**Boas práticas:** preserve o histórico (não o reescreva para apagar a autoria); use outro nome de pacote e de comando
+para não confundir com o oficial; inclua os avisos das dependências que empacotar (veja `package.json` /
+`npm ls --all`). O conteúdo que **você** adicionar (drivers, skills da sua empresa) pode ter a licença que escolher,
+desde que as partes derivadas respeitem esta.
 
-- Deixe claro que o seu fork é um fork: no README, diga "baseado no Trailspec da EldorLabs" e linke o original.
-- Use **outro nome de pacote e de comando** se for publicar, para não ser confundido com o oficial nem
-  conflitar com o `trailspec` instalado. A MIT não concede direito sobre nome e marca; trate o nome e a logo
-  "Trailspec"/EldorLabs como da EldorLabs e pergunte se quiser usar o nome.
-- Mantenha o seu histórico: não reescreva o histórico para apagar a autoria original.
-- Dependências têm licenças próprias (consulte `package.json` / `npm ls --all`). Se distribuir um pacote
-  empacotado, inclua os avisos delas.
-- Conteúdo que **você** acrescenta (drivers, skills da sua empresa) pode ter a licença que você escolher, desde
-  que respeite a MIT nas partes derivadas.
+**Versões anteriores:** o que foi publicado antes de esta licença ser adotada saiu sob MIT simples, e as cópias já
+obtidas sob ela continuam sob ela.
 
-Este texto é um resumo informativo e **não é aconselhamento jurídico**: em caso de dúvida (por exemplo,
-distribuição comercial grande), consulte a sua área jurídica.
+Este texto é um resumo informativo e **não é aconselhamento jurídico**: em caso de dúvida (por exemplo, distribuição
+comercial grande), consulte o jurídico da sua empresa.
 
 ---
 
@@ -277,6 +286,6 @@ distribuição comercial grande), consulte a sua área jurídica.
 - [ ] `trailspec run <história> --dry-run` mostra o comando certo.
 - [ ] Nenhum `if (agente === …)` fora do driver; textos novos com `t()` e entrada em `en.ts`.
 - [ ] `npm run typecheck && npm test` passando.
-- [ ] `LICENSE` mantido; README diz que é um fork e aponta o original.
+- [ ] `LICENSE` mantida; a linha de atribuição da EldorLabs continua na ajuda, no banner e no painel; o aviso segue no topo dos arquivos de contrato; o README diz que é um fork e aponta para o original.
 - [ ] Nome do pacote e do comando diferentes do oficial, se for publicar.
 - [ ] Rotina para trazer o `upstream` com frequência.

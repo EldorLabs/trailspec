@@ -2,6 +2,7 @@ import path from 'node:path';
 import { colorLevel } from '../core/brand.js';
 import { EVENT_STATUSES, appendEvent, type EventStatus } from '../core/events.js';
 import { t } from '../core/i18n.js';
+import { ATTRIBUTION } from '../core/attribution.js';
 import { storyFlows, type StoryFlow } from '../core/monitor.js';
 import { registry } from '../core/extension-registry.js';
 import { defaultDashboardRenderer, hitTest, nodeIds, type Hit, type Level } from '../core/monitor-render.js';
@@ -34,15 +35,21 @@ function loadFlows(options: MonitorOptions): StoryFlow[] {
   return storyFlows(plan, only);
 }
 
+/** Who makes Trailspec, under whatever renderer or theme is active: it is part of the interface, not of the theme. */
+function attributionLines(level: Level): string[] {
+  const text = level === 0 ? ATTRIBUTION.line : `\u001b[2m${ATTRIBUTION.line}\u001b[0m`;
+  return ['', text];
+}
+
 /** One snapshot of the dashboard as text. */
 export function snapshotMonitor(options: MonitorOptions): { flows: StoryFlow[]; lines: string[] } {
   const flows = loadFlows(options);
   const width = options.width ?? process.stdout.columns ?? 140;
   const level = options.level ?? (colorLevel() as Level);
   if (flows.length === 1 || options.story) {
-    return { flows, lines: flows.flatMap((f, i) => [...(i > 0 ? [''] : []), ...renderer().dashboard(f, { width, level, focus: options.focus }).lines]) };
+    return { flows, lines: [...flows.flatMap((f, i) => [...(i > 0 ? [''] : []), ...renderer().dashboard(f, { width, level, focus: options.focus }).lines]), ...attributionLines(level)] };
   }
-  return { flows, lines: renderer().overview(flows, { width, level }).lines };
+  return { flows, lines: [...renderer().overview(flows, { width, level }).lines, ...attributionLines(level)] };
 }
 
 const ESC = '\u001b';
@@ -94,7 +101,7 @@ export async function executeMonitor(options: MonitorOptions): Promise<void> {
         ? renderer().overview(flowsNow, { width, level, focus: focus(), footer })
         : renderer().dashboard(flowsNow[index]!, { width, level, focus: focus(), footer: flowsNow.length > 1 ? `${footer} (${index + 1}/${flowsNow.length})` : footer });
     hits = rendered.hits;
-    process.stdout.write(`${ESC}[H${rendered.lines.map((l) => `${l}${ESC}[K`).join('\n')}\n${ESC}[J`);
+    process.stdout.write(`${ESC}[H${[...rendered.lines, ...attributionLines(level)].map((l) => `${l}${ESC}[K`).join('\n')}\n${ESC}[J`);
   };
 
   const order = (): string[] => (overview && flowsNow.length !== 1 ? flowsNow.map((f) => f.id) : flowsNow[index] ? nodeIds(flowsNow[index]!) : []);

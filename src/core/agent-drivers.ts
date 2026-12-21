@@ -1,3 +1,7 @@
+/*
+ * Part of Trailspec by EldorLabs (https://eldorlabs.com). Trailspec License (MIT + Attribution): see LICENSE.
+ * This notice must be kept in every copy and fork of this file.
+ */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

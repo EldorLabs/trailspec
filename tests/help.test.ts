@@ -55,7 +55,7 @@ test('pixel-art logo is colored, aligned and falls back without color', () => {
   assert.equal(art.length, 6);
   assert.ok(art.some((l) => l.includes('\u001b[38;2;')));
   assert.deepEqual(logoArt(0), []);
-  assert.equal(logoBlock('1.2.3', 'tagline', 0), `  ${markGlyph(0)}  Trailspec  v1.2.3`);
+  assert.equal(logoBlock('1.2.3', 'tagline', 0), `  ${markGlyph(0)}  Trailspec  v1.2.3\n  Trailspec · EldorLabs · eldorlabs.com`);
   const block = logoBlock('1.2.3', 'tagline', 2);
   assert.ok(block.includes('Trailspec') && block.includes('v1.2.3') && block.includes('tagline'));
 });

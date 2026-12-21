@@ -241,29 +241,38 @@ when updating.
 
 ## 5. License and attribution
 
-Trailspec is distributed under the **MIT license** (`LICENSE` file, copyright EldorLabs). Practical summary:
+Trailspec is distributed under the **Trailspec License (MIT + Attribution)** (`LICENSE` file, copyright EldorLabs,
+https://eldorlabs.com). It is the MIT license plus one condition: the attribution stays. Practical summary:
 
 **You may:** use, copy, modify, merge, publish, distribute, sublicense and sell copies, including in your
-company's commercial and closed products, without asking permission or paying.
+company's commercial and closed products, without asking permission or paying. Change behavior, themes, colors,
+commands, texts, drivers, skills and extensions freely, and rename your package.
 
-**You must:** keep the copyright notice and the MIT license text in **all copies or substantial portions** of the
-software you distribute (in the source and, when you ship binaries/packages, alongside them, for example in a
-`LICENSE` or `THIRD-PARTY-NOTICES` file). If your fork is internal and not distributed outside the company, the
-practical obligation is to keep `LICENSE` in the repository.
+**You must keep, in every copy and fork:**
+
+- the copyright notice and the license text (`LICENSE`);
+- **the EldorLabs attribution in the interface**: the line `Trailspec · EldorLabs · eldorlabs.com` that the help
+  screen, the `init` banner and the dashboard print (`src/core/attribution.ts`). No theme, renderer or extension
+  setting can switch it off, and a fork must not either;
+- **the EldorLabs notice at the top of the contract files** (`src/core/contracts.ts`, `src/core/agent-drivers.ts`,
+  `src/core/types.ts`, and the extension files that carry it), and the interfaces they define. You may extend the
+  contracts; do not remove or rename what exists in a way that breaks current implementations.
+
+You can add your own name and logo **next to** the attribution ("Adapted by Acme from Trailspec by EldorLabs"), never
+instead of it, and you cannot present the software as made by someone else.
+
+**Names:** "Trailspec" and "EldorLabs" and their logos are not licensed as the name of a derivative product. If you
+publish under another name, say in the README that it is based on Trailspec by EldorLabs and link the original.
 
 **The software is provided "as is"**, without warranty: responsibility for its use is yours.
 
-**Good practices (not MIT requirements, but they avoid confusion):**
+**Good practices:** keep your history (do not rewrite it to erase authorship); use another package and command name
+so it is not mistaken for the official one; include the notices of the dependencies you bundle (see
+`package.json` / `npm ls --all`). Content that **you** add (drivers, your company's skills) can carry the license you
+choose, as long as the derived parts respect this one.
 
-- Make it clear that your fork is a fork: say "based on EldorLabs' Trailspec" in the README and link the original.
-- Use **another package and command name** if you publish, so it is not mistaken for the official one or
-  conflicts with an installed `trailspec`. MIT grants no rights over names and marks; treat the "Trailspec" and
-  EldorLabs name and logo as EldorLabs' and ask if you want to use the name.
-- Keep your history: do not rewrite it to erase the original authorship.
-- Dependencies have their own licenses (see `package.json` / `npm ls --all`). If you ship a bundled package,
-  include their notices.
-- Content that **you** add (drivers, your company's skills) can carry the license you choose, as long as you
-  respect MIT in the derived parts.
+**Earlier versions:** what was published before this license was adopted was released under plain MIT, and copies
+already obtained under it remain under it.
 
 This text is an informational summary and **not legal advice**: when in doubt (for example, large commercial
 distribution), consult your legal team.
@@ -278,6 +287,6 @@ distribution), consult your legal team.
 - [ ] `trailspec run <story> --dry-run` shows the right command.
 - [ ] No `if (agent === …)` outside the driver; new texts use `t()` with an `en.ts` entry.
 - [ ] `npm run typecheck && npm test` passing.
-- [ ] `LICENSE` kept; README says it is a fork and points to the original.
+- [ ] `LICENSE` kept; the EldorLabs attribution line still shows in help, banner and dashboard; the notice is still at the top of the contract files; README says it is a fork and points to the original.
 - [ ] Package and command names differ from the official ones, if you publish.
 - [ ] A routine to pull `upstream` often.

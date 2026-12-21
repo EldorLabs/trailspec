@@ -139,8 +139,8 @@ test('flow provider and dashboard renderer: replace what is shown and how', asyn
       });
     },
     () => {
-      assert.deepEqual(snapshotMonitor({ story: '3', cwd: w.plan, level: 0 }).lines, ['CUSTOM 001']);
-      assert.deepEqual(snapshotMonitor({ cwd: w.plan, level: 0 }).lines, ['CUSTOM 001'], 'one story: its dashboard');
+      assert.equal(snapshotMonitor({ story: '3', cwd: w.plan, level: 0 }).lines[0], 'CUSTOM 001');
+      assert.equal(snapshotMonitor({ cwd: w.plan, level: 0 }).lines[0], 'CUSTOM 001', 'one story: its dashboard');
     }
   );
 });

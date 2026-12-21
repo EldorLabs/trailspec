@@ -1,4 +1,5 @@
 import type { Command } from 'commander';
+import { ATTRIBUTION } from './attribution.js';
 import { accent, banner, bold, colorLevel, dim } from './brand.js';
 import { t } from './i18n.js';
 
@@ -102,6 +103,7 @@ export function formatRootHelp(program: Command, version: string): string {
   lines.push(`  ${t('Novo por aqui? Rode')} ${bold('trailspec init', level)}`);
   lines.push(`  ${t('Ajuda de um comando:')} trailspec <${t('comando')}> --help`);
   lines.push(`  ${t('Documentação:')} ${dim('https://github.com/EldorLabs/trailspec', level)}`);
+  lines.push(`  ${dim(ATTRIBUTION.line, level)}`);
   lines.push('');
   return lines.join('\n');
 }

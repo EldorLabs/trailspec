@@ -12,7 +12,7 @@
 **Trailspec** é um protocolo aberto e uma CLI *local-first* que dá aos seus agentes de IA
 um mapa confiável do produto: o que foi decidido, por quê, e qual é o próximo passo.
 
-[![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-D42C49.svg)](LICENSE)
+[![Licença: MIT + Atribuição](https://img.shields.io/badge/licen%C3%A7a-MIT%20%2B%20Atribui%C3%A7%C3%A3o-D42C49.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%E2%89%A522.13-8E1A31.svg)](package.json)
 [![Local-first](https://img.shields.io/badge/local--first-sem%20nuvem-B8213D.svg)](#princípios)
 [![Status](https://img.shields.io/badge/status-pré--lançamento-E0556B.svg)](CHANGELOG.md)
@@ -223,4 +223,4 @@ npm run typecheck && npm run build && npm test
 
 ## Licença
 
-[MIT](LICENSE) © EldorLabs
+[Trailspec License (MIT + Atribuição)](LICENSE) © [EldorLabs](https://eldorlabs.com). Use, altere e faça fork à vontade; mantenha a atribuição à EldorLabs na interface e nos contratos (detalhes no [guia para forks](docs/FORKS.pt-BR.md#5-licença-e-atribuição)).

@@ -1,3 +1,7 @@
+/*
+ * Part of Trailspec by EldorLabs (https://eldorlabs.com). Trailspec License (MIT + Attribution): see LICENSE.
+ * This notice must be kept in every copy and fork of this file.
+ */
 /**
  * Extension contracts: the interfaces a fork (or a company's own package) implements to adapt Trailspec
  * without editing its code. Each one is a seam with a built-in default; registering an implementation

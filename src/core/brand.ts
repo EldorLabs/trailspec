@@ -10,6 +10,8 @@ export interface BrandEnv {
   isTTY: boolean;
 }
 
+import { ATTRIBUTION } from './attribution.js';
+
 const ESC = '\u001b[';
 const RESET = `${ESC}0m`;
 
@@ -117,11 +119,13 @@ export function logoArt(level: ColorLevel = colorLevel()): string[] {
  */
 export function logoBlock(version: string, tagline: string, level: ColorLevel = colorLevel()): string {
   const art = logoArt(level);
-  if (art.length === 0) return `  ${banner(version, level)}`;
+  if (art.length === 0) return [`  ${banner(version, level)}`, `  ${dim(ATTRIBUTION.line, level)}`].join('\n');
   const label: Record<number, string> = {
     2: bold('Trailspec', level),
     3: dim(tagline, level),
     4: dim(`v${version}`, level),
   };
-  return art.map((line, i) => `  ${line}${label[i] ? `  ${label[i]}` : ''}`).join('\n');
+  const rows = art.map((line, i) => `  ${line}${label[i] ? `  ${label[i]}` : ''}`);
+  rows.push(`  ${dim(ATTRIBUTION.line, level)}`);
+  return rows.join('\n');
 }

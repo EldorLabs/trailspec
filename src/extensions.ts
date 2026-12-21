@@ -3,6 +3,7 @@
  * Only what is exported here is covered by `EXTENSION_API_VERSION`.
  */
 export * from './core/contracts.js';
+export { ATTRIBUTION } from './core/attribution.js';
 export { registerExtension, resetExtensions } from './core/extension-registry.js';
 export { loadExtensions, extensionsFolder } from './core/extension-loader.js';
 export { registerAgentDriver, driverFromYaml, BUILTIN_DRIVERS } from './core/agent-drivers.js';
