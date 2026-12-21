@@ -22,6 +22,8 @@ import { resolveLink } from './core/code-repos.js';
 import { runMigrateCleanupFlow } from './commands/migrate-cleanup-flow.js';
 import { executeDoctor } from './commands/doctor.js';
 import { executeDocs } from './commands/docs.js';
+import { extensionFiles, loadExtensions } from './core/extension-loader.js';
+import { registry } from './core/extension-registry.js';
 import { executeEvent, executeMonitor } from './commands/monitor.js';
 import { createStoryFromSource } from './core/story-intake.js';
 import { executeLaunch, type LaunchKind } from './commands/launch.js';
@@ -748,6 +750,22 @@ export function buildProgram(): Command {
     });
 
   program
+    .command('extensions')
+    .description(t('Mostra as extensões carregadas (e de onde elas são lidas).'))
+    .action(async () => {
+      const result = await loadExtensions();
+      const files = extensionFiles();
+      if (result.loaded.length === 0 && result.errors.length === 0) {
+        console.log(t('Nenhuma extensão carregada.'));
+        console.log(t('Procuro em ~/.trailspec/extensions e em TRAILSPEC_EXTENSIONS (nunca dentro de repositórios).'));
+        return;
+      }
+      for (const e of registry.extensions()) console.log(`${e.name}  ${e.source}\n  ${e.provides.join(', ') || '-'}`);
+      for (const e of result.errors) console.log(t('IGNORADA {file}: {message}', { file: e.file, message: e.message }));
+      console.log(t('{n} arquivo(s) examinado(s).', { n: files.length }));
+    });
+
+  program
     .command('doctor')
     .description(t('Verifica a instalação do Trailspec (skills, instruções, hook, binários, índice); --fix corrige.'))
     .option('--dir <path>', t('Diretório do repositório (padrão: diretório atual)'))
@@ -978,8 +996,11 @@ const isMain = (() => {
 })();
 
 if (isMain) {
-  buildProgram()
-    .parseAsync(process.argv)
+  loadExtensions()
+    .then((loaded) => {
+      for (const e of loaded.errors) console.error(`[trailspec] extension skipped (${e.file}): ${e.message}`);
+      return buildProgram().parseAsync(process.argv);
+    })
     .catch((err: unknown) => {
       const message = err instanceof Error ? err.message : String(err);
       console.error(`[trailspec error] ${message}`);

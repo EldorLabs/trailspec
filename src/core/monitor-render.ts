@@ -1,3 +1,5 @@
+import type { BorderSet, DashboardRenderer, DashboardTheme } from './contracts.js';
+import { registry } from './extension-registry.js';
 import { t } from './i18n.js';
 import type { FlowPhase, FlowStage, NodeState, StoryFlow } from './monitor.js';
 
@@ -37,28 +39,61 @@ export interface Rendered {
   hits: Hit[];
 }
 
-const GLYPH: Record<NodeState, string> = { waiting: '◌', running: '●', done: '✔', failed: '✖' };
-const COLOR: Record<NodeState, RGB> = {
-  waiting: [245, 185, 66],
-  running: [76, 201, 240],
-  done: [46, 194, 126],
-  failed: [255, 107, 129],
+/** Built-in look. A fork changes it with `setTheme` (a partial theme merged over this one). */
+export const DEFAULT_THEME: DashboardTheme = {
+  brandName: 'trailspec',
+  mark: '●──●──◆',
+  brand: { deep: [0x8e, 0x1a, 0x31], mid: [0xb8, 0x21, 0x3d], light: [0xd4, 0x2c, 0x49] },
+  muted: [122, 122, 130],
+  line: [88, 88, 98],
+  focusBorder: { tl: '╔', tr: '╗', bl: '╚', br: '╝', h: '═', v: '║' },
+  states: {
+    waiting: { color: [245, 185, 66], glyph: '◌', border: { tl: '╭', tr: '╮', bl: '╰', br: '╯', h: '╌', v: '┆' } },
+    running: { color: [76, 201, 240], glyph: '●', border: { tl: '┏', tr: '┓', bl: '┗', br: '┛', h: '━', v: '┃' } },
+    done: { color: [46, 194, 126], glyph: '✔', border: { tl: '╭', tr: '╮', bl: '╰', br: '╯', h: '─', v: '│' } },
+    failed: { color: [255, 107, 129], glyph: '✖', border: { tl: '┏', tr: '┓', bl: '┗', br: '┛', h: '┅', v: '┇' } },
+  },
 };
-const BRAND_DEEP: RGB = [0x8e, 0x1a, 0x31];
-const BRAND_MID: RGB = [0xb8, 0x21, 0x3d];
-const BRAND_LIGHT: RGB = [0xd4, 0x2c, 0x49];
-const MUTED: RGB = [122, 122, 130];
-const LINE: RGB = [88, 88, 98];
 
-type Border = { tl: string; tr: string; bl: string; br: string; h: string; v: string };
-const BORDERS: Record<'done' | 'waiting' | 'running' | 'failed' | 'focus' | 'muted', Border> = {
-  done: { tl: '╭', tr: '╮', bl: '╰', br: '╯', h: '─', v: '│' },
-  waiting: { tl: '╭', tr: '╮', bl: '╰', br: '╯', h: '╌', v: '┆' },
-  running: { tl: '┏', tr: '┓', bl: '┗', br: '┛', h: '━', v: '┃' },
-  failed: { tl: '┏', tr: '┓', bl: '┗', br: '┛', h: '┅', v: '┇' },
-  focus: { tl: '╔', tr: '╗', bl: '╚', br: '╝', h: '═', v: '║' },
-  muted: { tl: '╭', tr: '╮', bl: '╰', br: '╯', h: '╌', v: '┆' },
-};
+function mergeTheme(base: unknown, patch: unknown): unknown {
+  if (patch === undefined) return base;
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch) || !base || typeof base !== 'object' || Array.isArray(base)) return patch;
+  const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
+  for (const [k, v] of Object.entries(patch)) out[k] = mergeTheme(out[k], v);
+  return out;
+}
+
+/** The theme in force: the default with whatever extensions registered over it. */
+export function currentTheme(): DashboardTheme {
+  return mergeTheme(DEFAULT_THEME, registry.theme()) as DashboardTheme;
+}
+
+// The active theme, applied once at the start of each render (rendering is synchronous).
+let GLYPH: Record<NodeState, string> = { waiting: '', running: '', done: '', failed: '' };
+let COLOR: Record<NodeState, RGB> = { waiting: [0, 0, 0], running: [0, 0, 0], done: [0, 0, 0], failed: [0, 0, 0] };
+let BRAND_DEEP: RGB = [0, 0, 0];
+let BRAND_MID: RGB = [0, 0, 0];
+let BRAND_LIGHT: RGB = [0, 0, 0];
+let MUTED: RGB = [0, 0, 0];
+let LINE: RGB = [0, 0, 0];
+let BORDERS: Record<'done' | 'waiting' | 'running' | 'failed' | 'focus' | 'muted', Border> = {} as never;
+let BRAND_NAME = '';
+let MARK = '';
+
+type Border = BorderSet;
+
+function applyTheme(): void {
+  const th = currentTheme();
+  const states = ['waiting', 'running', 'done', 'failed'] as const;
+  GLYPH = Object.fromEntries(states.map((k) => [k, th.states[k].glyph])) as Record<NodeState, string>;
+  COLOR = Object.fromEntries(states.map((k) => [k, th.states[k].color])) as Record<NodeState, RGB>;
+  [BRAND_DEEP, BRAND_MID, BRAND_LIGHT] = [th.brand.deep, th.brand.mid, th.brand.light];
+  MUTED = th.muted;
+  LINE = th.line;
+  BORDERS = { done: th.states.done.border, waiting: th.states.waiting.border, running: th.states.running.border, failed: th.states.failed.border, focus: th.focusBorder, muted: th.states.waiting.border };
+  BRAND_NAME = th.brandName;
+  MARK = th.mark;
+}
 
 function to256([r, g, b]: RGB): number {
   const c = (v: number): number => Math.round((v / 255) * 5);
@@ -273,6 +308,7 @@ function drawFlow(flow: StoryFlow, options: { width: number; level: Level; focus
 
 /** The flow diagram with its clickable areas, or `undefined` when it does not fit `width` (try the list instead). */
 export function renderFlow(flow: StoryFlow, options: { width: number; level: Level; focus?: string | undefined }): Rendered | undefined {
+  applyTheme();
   return drawFlow(flow, options, false) ?? drawFlow(flow, options, true);
 }
 
@@ -322,6 +358,7 @@ function overall(flow: StoryFlow): { text: string; state: NodeState } {
 
 /** What the detail panel says about a block (hover, click or ↑/↓). Up to three lines, plain text. */
 export function describeNode(flow: StoryFlow, id: string | undefined): string[] {
+  applyTheme();
   const names = STATE_TEXT();
   if (!id) return [t('Passe o mouse (ou use ↑/↓) sobre um bloco para ver os detalhes.')];
   const phase = flow.phases.find((p) => p.id === id);
@@ -384,16 +421,25 @@ function rule(width: number, level: Level): string {
 }
 
 function brandMark(level: Level): string {
-  return `${paint('●', { fg: BRAND_DEEP }, level)}${paint('──', { fg: BRAND_MID }, level)}${paint('●', { fg: BRAND_MID }, level)}${paint('──', { fg: BRAND_MID }, level)}${paint('◆', { fg: BRAND_LIGHT }, level)}`;
+  // The mark runs from the deep to the light brand color, one color per character.
+  const chars = [...MARK];
+  return chars
+    .map((ch, i) => {
+      const p = chars.length <= 1 ? 1 : i / (chars.length - 1);
+      const pick = p < 0.34 ? BRAND_DEEP : p < 0.99 ? BRAND_MID : BRAND_LIGHT;
+      return paint(ch, { fg: pick }, level);
+    })
+    .join('');
 }
 
 /** The whole dashboard of one story, with the clickable areas in screen coordinates. */
 export function layoutDashboard(flow: StoryFlow, options: DashboardOptions): Rendered {
+  applyTheme();
   const { level } = options;
   const lines: string[] = [];
   const hits: Hit[] = [];
   const state = overall(flow);
-  lines.push(`${brandMark(level)}  ${paint('trailspec', { fg: BRAND_LIGHT, bold: true }, level)}  ${paint(`${flow.shortId} · ${flow.title}`, { bold: true }, level)}   ${tint(`${GLYPH[state.state]} ${state.text}`, state.state, level, { bold: true })}`);
+  lines.push(`${brandMark(level)}  ${paint(BRAND_NAME, { fg: BRAND_LIGHT, bold: true }, level)}  ${paint(`${flow.shortId} · ${flow.title}`, { bold: true }, level)}   ${tint(`${GLYPH[state.state]} ${state.text}`, state.state, level, { bold: true })}`);
   lines.push(rule(options.width, level));
   lines.push('');
 
@@ -466,8 +512,9 @@ export function renderDashboard(flow: StoryFlow, options: DashboardOptions): str
 
 /** One line per story, with a progress bar, for `trailspec monitor` without an id. Rows are clickable. */
 export function layoutOverview(flows: StoryFlow[], options: { width: number; level: Level; focus?: string | undefined; footer?: string | undefined }): Rendered {
+  applyTheme();
   const { level } = options;
-  const lines: string[] = [`${brandMark(level)}  ${paint('trailspec', { fg: BRAND_LIGHT, bold: true }, level)}  ${paint(t('histórias em andamento'), { bold: true }, level)}`, rule(options.width, level), ''];
+  const lines: string[] = [`${brandMark(level)}  ${paint(BRAND_NAME, { fg: BRAND_LIGHT, bold: true }, level)}  ${paint(t('histórias em andamento'), { bold: true }, level)}`, rule(options.width, level), ''];
   const hits: Hit[] = [];
   if (flows.length === 0) lines.push(faint(t('Nenhuma história em andamento.'), level));
   for (const f of flows) {
@@ -492,3 +539,9 @@ export function renderOverview(flows: StoryFlow[], options: { width: number; lev
 export function hitTest(hits: Hit[], x: number, y: number): string | undefined {
   return hits.find((h) => x >= h.x0 && x < h.x1 && y >= h.y0 && y < h.y1)?.id;
 }
+
+/** The built-in renderer, behind the `DashboardRenderer` contract. */
+export const defaultDashboardRenderer: DashboardRenderer = {
+  dashboard: layoutDashboard,
+  overview: layoutOverview,
+};

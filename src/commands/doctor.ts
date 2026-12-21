@@ -13,7 +13,7 @@ import { gitignoreState,
   TRAILSPEC_MARKER_END,
   TRAILSPEC_MARKER_START,
   commandsForRole,
-  commandsSourceFor,
+  readTemplate,
   ensureControlPlaneBase,
   instructionFilesForTargets,
   readTrailspecConfig,
@@ -167,9 +167,8 @@ export function runChecks(dir: string): DoctorCheck[] {
       for (const name of commandsForRole(role)) {
         const rel = path.join(driver.commandsDir, name);
         const dest = path.join(dir, rel);
-        const source = path.join(commandsSourceFor(lang), name);
         if (!fs.existsSync(dest)) stale.push(t('{file} ausente', { file: rel }));
-        else if (fs.readFileSync(dest, 'utf8') !== fs.readFileSync(source, 'utf8')) stale.push(t('{file} desatualizada', { file: rel }));
+        else if (fs.readFileSync(dest, 'utf8') !== readTemplate(`commands/${lang}/${name}`)) stale.push(t('{file} desatualizada', { file: rel }));
       }
     }
     if (stale.length === 0) add('commands', 'ok', t('Comandos de barra instalados e atualizados ({names}).', { names: commandsForRole(role).map((n) => `/${n.replace(/\.md$/, '')}`).join(', ') }));

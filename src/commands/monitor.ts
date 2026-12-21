@@ -3,7 +3,8 @@ import { colorLevel } from '../core/brand.js';
 import { EVENT_STATUSES, appendEvent, type EventStatus } from '../core/events.js';
 import { t } from '../core/i18n.js';
 import { demoFlow, storyFlows, type StoryFlow } from '../core/monitor.js';
-import { hitTest, layoutDashboard, layoutOverview, nodeIds, renderDashboard, renderOverview, type Hit, type Level } from '../core/monitor-render.js';
+import { registry } from '../core/extension-registry.js';
+import { defaultDashboardRenderer, hitTest, nodeIds, type Hit, type Level } from '../core/monitor-render.js';
 import { planRepoFrom, resolveStoryFromCwd } from './phase.js';
 
 export interface MonitorOptions {
@@ -25,6 +26,8 @@ export interface MonitorOptions {
   focus?: string;
 }
 
+const renderer = (): typeof defaultDashboardRenderer => registry.dashboardRenderer() ?? defaultDashboardRenderer;
+
 function loadFlows(options: MonitorOptions): StoryFlow[] {
   if (options.demo) return [demoFlow(options.demoStep ?? 5)];
   const cwd = path.resolve(options.cwd ?? process.cwd());
@@ -42,9 +45,9 @@ export function snapshotMonitor(options: MonitorOptions): { flows: StoryFlow[]; 
   const width = options.width ?? process.stdout.columns ?? 140;
   const level = options.level ?? (colorLevel() as Level);
   if (flows.length === 1 || options.story) {
-    return { flows, lines: flows.flatMap((f, i) => [...(i > 0 ? [''] : []), ...renderDashboard(f, { width, level, focus: options.focus })]) };
+    return { flows, lines: flows.flatMap((f, i) => [...(i > 0 ? [''] : []), ...renderer().dashboard(f, { width, level, focus: options.focus }).lines]) };
   }
-  return { flows, lines: renderOverview(flows, { width, level }) };
+  return { flows, lines: renderer().overview(flows, { width, level }).lines };
 }
 
 const ESC = '\u001b';
@@ -94,8 +97,8 @@ export async function executeMonitor(options: MonitorOptions): Promise<void> {
     if (index >= flowsNow.length) index = Math.max(0, flowsNow.length - 1);
     const rendered =
       overview && flowsNow.length !== 1
-        ? layoutOverview(flowsNow, { width, level, focus: focus(), footer })
-        : layoutDashboard(flowsNow[index]!, { width, level, focus: focus(), footer: flowsNow.length > 1 ? `${footer} (${index + 1}/${flowsNow.length})` : footer });
+        ? renderer().overview(flowsNow, { width, level, focus: focus(), footer })
+        : renderer().dashboard(flowsNow[index]!, { width, level, focus: focus(), footer: flowsNow.length > 1 ? `${footer} (${index + 1}/${flowsNow.length})` : footer });
     hits = rendered.hits;
     process.stdout.write(`${ESC}[H${rendered.lines.map((l) => `${l}${ESC}[K`).join('\n')}\n${ESC}[J`);
   };

@@ -20,6 +20,7 @@ O Trailspec foi desenhado para que a maior parte da customização **não exija 
 | Trocar o agente de um papel (refinamento, code-review…) pelo seu | `trailspec roles use <papel> <agente>` | Não |
 | Liberar pastas para o agente editar | `guard: { allow: [...] }` | Não |
 | Um plano para vários repositórios | `trailspec repos add` / `handoff.targets` | Não |
+| Tema do painel, regra extra da guarda, gate extra, contexto, eventos em outro sistema, textos das skills | Uma extensão (seção 2.4) | Não |
 | Mudar o texto das skills e comandos | Editar `templates/` no seu fork | Sim (arquivos de conteúdo) |
 | Mudar regras do CLI (validação, gates, ledger) | Código em `src/` | Sim |
 
@@ -77,7 +78,7 @@ A guarda (bloquear edição fora do que é permitido) e a injeção de contexto 
 do seu CLI, que é diferente em cada um. Por isso são código. No ponto de entrada do seu fork:
 
 ```ts
-import { registerAgentDriver, driverFromYaml } from '@eldorlabs/trailspec/dist/core/agent-drivers.js'; // ou o caminho local no seu fork
+import { registerAgentDriver, driverFromYaml } from '@eldorlabs/trailspec/extensions'; // ou o caminho local no seu fork
 
 registerAgentDriver({
   ...driverFromYaml(yamlDoc),
@@ -111,6 +112,69 @@ Pontos importantes:
 5. Rode `npm test` no seu fork: `tests/agent-drivers.test.ts` é um bom modelo para os seus testes.
 
 ---
+
+### 2.4 Contratos de extensão: adaptar sem editar o Trailspec
+
+Além do `AgentDriver`, o Trailspec expõe **interfaces pequenas e versionadas** (`src/core/contracts.ts`) para o que
+as empresas mais costumam adaptar. Cada uma tem uma implementação embutida; registrar a sua substitui (pontos
+únicos) ou acrescenta (listas). Tudo o que a API pública cobre é importado de `@eldorlabs/trailspec/extensions`, e só
+isso é coberto por `EXTENSION_API_VERSION` (hoje `1`); o resto é interno e pode mudar.
+
+| Contrato | Para quê | Registro | Padrão |
+|---|---|---|---|
+| `EventStore` | Onde os eventos das histórias vivem (ler e gravar) | `setEventStore` | `<plano>/.trailspec/events.jsonl` |
+| `FlowProvider` | O que o painel mostra (histórias, fases, estados) | `setFlowProvider` | arquivos da história + `EventStore` |
+| `DashboardRenderer` | Como o painel é desenhado e onde se clica | `setDashboardRenderer` | o fluxo de contornos do Trailspec |
+| `DashboardTheme` | Cores, glifos, bordas, marca e nome do painel, como dados | `setTheme` (parcial, mescla) | tema Trailspec |
+| `GuardRule` | Regras extras da guarda de fronteira (bloquear) | `addGuardRule` | as regras embutidas continuam |
+| `ContextProvider` | Texto extra no contexto injetado a cada prompt | `addContextProvider` | nenhum |
+| `GateCheck` | Gate extra no `phase check` (Sonar, licença, auditoria) | `addGateCheck` | acceptance + secops |
+| `LaunchPlanner` | Como `run`/`bootstrap`/`refine` abrem o agente (comando, args, `env`) | `setLaunchPlanner` | plano embutido |
+| `TemplateSource` | Texto das skills, comandos e ADR | `addTemplateSource` | `templates/` do pacote |
+| `AgentDriver` | Um CLI de agente (já descrito acima) | `registerAgentDriver` | claude, agy, opencode |
+
+Regras de convivência, para não surpreender ninguém:
+
+- **A guarda só acrescenta.** Uma `GuardRule` pode bloquear mais, nunca liberar o que as regras embutidas bloqueiam.
+  Uma regra que lança erro é ignorada (as guardas falham abertas).
+- **Telemetria nunca derruba o trabalho.** Um `EventStore` que lança erro é ignorado; o painel só fica sem dados.
+- **Um `GateCheck` reprovado** passa pelo circuit breaker como qualquer gate: o `output` vira o erro que o agente vê,
+  conta tentativas e, na terceira, pede a decisão do usuário. Um gate que lança erro conta como reprovado, com o motivo.
+- **Texto e `doctor` concordam.** O `doctor` compara os arquivos instalados com o que as `TemplateSource` fornecem,
+  então um texto customizado não vira "desatualizado".
+- **A última `TemplateSource` registrada é consultada primeiro**; devolver `undefined` passa para a próxima e, por fim,
+  para o texto embutido. O caminho é relativo a `templates/` (`skills/pt-BR/scout.md`).
+
+**Uma extensão** é um módulo que exporta `defineExtension({ name, apiVersion, register(api) })`:
+
+```js
+import { defineExtension, EXTENSION_API_VERSION } from '@eldorlabs/trailspec/extensions';
+
+export default defineExtension({
+  name: 'acme',
+  apiVersion: EXTENSION_API_VERSION,
+  register(api) {
+    api.setTheme({ brandName: 'acme-flow', brand: { light: [64, 156, 255] } });
+    api.addGuardRule({ name: 'no-prod-config', check: (input) => /production\./.test(String(input.tool_input?.file_path ?? ''))
+      ? { allow: false, reason: 'Acme: config de produção só pela pipeline.' } : undefined });
+    api.addGateCheck({ name: 'sonar', run: async ({ repo }) => ({ passed: await sonarOk(repo), output: 'Quality Gate falhou' }) });
+  },
+});
+```
+
+Um exemplo completo e comentado está em [`examples/acme-extension.mjs`](examples/acme-extension.mjs).
+
+**De onde as extensões são carregadas (segurança).** Extensões são código, então o Trailspec as lê **somente de lugares
+que o usuário controla**: `~/.trailspec/extensions/*.mjs` (ou `$TRAILSPEC_HOME/extensions`) e os arquivos ou pastas
+listados em `TRAILSPEC_EXTENSIONS` (separados como o `PATH`). **Nunca de dentro de um repositório**: clonar um projeto
+não executa código. Isso é o oposto dos drivers em YAML, que são só dados e podem morar no repositório.
+`TRAILSPEC_NO_EXTENSIONS=1` desliga tudo. Uma extensão quebrada (erro de sintaxe, versão de API diferente, sem
+`register`) é avisada no `stderr` e ignorada; o resto funciona. `trailspec extensions` mostra o que está carregado e
+quais pontos cada extensão tocou.
+
+**Quem distribui o próprio executável** (a empresa que empacota o Trailspec) pode registrar as extensões em código,
+em vez de depender de uma pasta do usuário: `registerExtension(minhaExtensao)` antes de `buildProgram().parseAsync(...)`
+(`registerExtension` e `buildProgram` saem de `@eldorlabs/trailspec/extensions`).
 
 ## 3. O que você pode customizar e onde
 
@@ -158,8 +222,7 @@ Se o seu fork só precisa de um driver, considere **não** forkar. Um pacote seu
 
 ```ts
 #!/usr/bin/env node
-import { registerAgentDriver } from '@eldorlabs/trailspec/dist/core/agent-drivers.js';
-import { buildProgram } from '@eldorlabs/trailspec/dist/cli.js';
+import { registerAgentDriver, buildProgram } from '@eldorlabs/trailspec/extensions';
 import { acmeDriver } from './acme-driver.js';
 
 registerAgentDriver(acmeDriver);
@@ -169,8 +232,9 @@ await buildProgram().parseAsync(process.argv);
 Atenção: os hooks gravados no `settings` do seu CLI chamam um comando (o `ensure` do seu driver decide qual).
 Se o driver tem `hooks` registrados só no seu executável, o comando gravado precisa ser o **seu** executável
 (`acme-trailspec hook pre-tool-use --agent acme`), não o `trailspec` oficial, que não conhece o seu driver.
-Como o pacote não declara `exports`, os imports de `dist/...` funcionam; eles não são uma API estável, então
-fixe a versão (`"@eldorlabs/trailspec": "0.1.x"`) e rode os seus testes ao atualizar.
+`@eldorlabs/trailspec/extensions` é a API pública, coberta por `EXTENSION_API_VERSION`. Importar de `dist/...` ainda
+funciona, mas não é estável: se fizer isso, fixe a versão (`"@eldorlabs/trailspec": "0.1.x"`) e rode os seus testes
+ao atualizar.
 
 ---
 

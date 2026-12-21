@@ -62,3 +62,5 @@ registerAgentDriver({
 
 `normalizeInput` must return the Claude-shaped payload (`tool_name`, `tool_input`, `cwd`,
 `transcript_path`, `session_id`); the guard and the context builder are shared.
+
+Beyond drivers, forks can adapt the dashboard, the guard, quality gates, injected context, event storage, how the agent is launched and the skill texts through extension contracts: see section 2.4 of [FORKS.md](FORKS.md).

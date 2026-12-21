@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import type { FlowProvider } from './contracts.js';
+import { registry } from './extension-registry.js';
 import { t } from './i18n.js';
 import { readEvents, type EventStatus, type TrailspecEvent } from './events.js';
 import { parseAndValidateHandoff } from './handoff-validator.js';
@@ -160,10 +162,17 @@ export function monitorStories(planRepo: string, only?: string): string[] {
   return chosen.map((s) => s.dir);
 }
 
+/** Built-in provider: stories from the plan's files plus the event store. */
+export const defaultFlowProvider: FlowProvider = {
+  flows(planRepo, only) {
+    return monitorStories(planRepo, only)
+      .filter((d) => fs.existsSync(d))
+      .map((d) => buildStoryFlow(planRepo, d));
+  },
+};
+
 export function storyFlows(planRepo: string, only?: string): StoryFlow[] {
-  return monitorStories(planRepo, only)
-    .filter((d) => fs.existsSync(d))
-    .map((d) => buildStoryFlow(planRepo, d));
+  return (registry.flowProvider() ?? defaultFlowProvider).flows(planRepo, only);
 }
 
 /**

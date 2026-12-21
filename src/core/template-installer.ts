@@ -6,6 +6,7 @@ import yaml from 'js-yaml';
 import { defaultAdapterModels } from './agent-adapter.js';
 import { BUILTIN_DRIVERS, driverForAdapter, driversFor, ensureHooks, getDriver, listDrivers, skillRelPath } from './agent-drivers.js';
 import type { AdapterName, CustomTool, PlaneRole, SkillTarget, TrailspecConfig } from './types.js';
+import { registry } from './extension-registry.js';
 import { t } from './i18n.js';
 import { pick, resolveContentLang, type ContentLang } from './content-lang.js';
 import { bridgeSkill, isRoutableRole } from './roles.js';
@@ -141,6 +142,33 @@ export const SKILLS_BY_ROLE: Record<PlaneRole, string[]> = {
   ],
 };
 
+/**
+ * Text of a template (`skills/en/scout.md`, `commands/pt-BR/trailspec-run.md`, `adr-template.en.md`):
+ * the template sources registered by extensions are asked first (the last registered wins), then the built-in file.
+ */
+export function readTemplate(relativePath: string): string {
+  for (const source of registry.templateSources()) {
+    try {
+      const text = source.read(relativePath);
+      if (typeof text === 'string') return text;
+    } catch {
+      /* fall through to the next source */
+    }
+  }
+  return fs.readFileSync(path.join(resolveTemplatesDir(), ...relativePath.split('/')), 'utf8');
+}
+
+export function hasTemplate(relativePath: string): boolean {
+  for (const source of registry.templateSources()) {
+    try {
+      if (typeof source.read(relativePath) === 'string') return true;
+    } catch {
+      /* ignore */
+    }
+  }
+  return fs.existsSync(path.join(resolveTemplatesDir(), ...relativePath.split('/')));
+}
+
 export function resolveTemplatesDir(): string {
   const currentFile = fileURLToPath(import.meta.url);
   let dir = path.dirname(currentFile);
@@ -210,7 +238,7 @@ export function installSkillsForRole(
     fs.mkdirSync(destDir, { recursive: true });
     for (const fileName of skillFiles) {
       const src = path.join(skillsSourceDir, fileName);
-      if (!fs.existsSync(src)) {
+      if (!hasTemplate(`skills/${lang}/${fileName}`)) {
         throw new Error(t('Template de skill ausente: {src}', { src }));
       }
       if (driver.skills.layout === 'folder') {
@@ -239,7 +267,7 @@ export function installSkillsForRole(
  * own agent when the role is routed in `.trailspec/config.yaml` (`roles`).
  */
 export function expectedSkillContent(repoDir: string, fileName: string, lang: ContentLang): string {
-  const source = fs.readFileSync(path.join(skillsSourceFor(lang), fileName), 'utf8');
+  const source = readTemplate(`skills/${lang}/${fileName}`);
   const name = fileName.replace(/\.md$/, '');
   const route = readTrailspecConfig(repoDir)?.roles?.[name];
   if (!route || !isRoutableRole(name) || typeof route.agent !== 'string' || route.agent.trim() === '') return source;
@@ -277,7 +305,7 @@ export function installCommandsForRole(
     fs.mkdirSync(destDir, { recursive: true });
     for (const name of commandsForRole(role)) {
       const dest = path.join(destDir, name);
-      fs.copyFileSync(path.join(commandsSourceFor(lang), name), dest);
+      fs.writeFileSync(dest, readTemplate(`commands/${lang}/${name}`), 'utf8');
       installed.push(dest);
     }
   }
@@ -294,10 +322,10 @@ export function installAdrTemplate(
 ): 'created' | 'preserved' {
   const templatesDir = resolveTemplatesDir();
   const src = path.join(templatesDir, `adr-template.${lang}.md`);
-  if (!fs.existsSync(src)) {
+  if (!hasTemplate(`adr-template.${lang}.md`)) {
     throw new Error(t('Template de ADR ausente: {src}', { src }));
   }
-  const content = fs.readFileSync(src, 'utf8');
+  const content = readTemplate(`adr-template.${lang}.md`);
   const dest = path.join(targetRepo, 'memory-bank', 'decisions', '_template.md');
   return createFileIfMissing(dest, content) ? 'created' : 'preserved';
 }

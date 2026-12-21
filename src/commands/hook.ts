@@ -6,7 +6,9 @@ import { countProposedAdrs } from './adr.js';
 import { listStories } from '../core/story-stage.js';
 import { readTrailspecConfig } from '../core/template-installer.js';
 import { pick, resolveContentLang } from '../core/content-lang.js';
-import { codeRepoPaths } from '../core/code-repos.js';
+import { codeRepoPaths, resolveLink } from '../core/code-repos.js';
+import type { GuardRuleContext } from '../core/contracts.js';
+import { registry } from '../core/extension-registry.js';
 import { evaluateGuard, guardPolicy, type GuardInput } from '../core/guard.js';
 import { evaluateWorkspaceGuard } from '../core/workspace-guard.js';
 
@@ -253,6 +255,16 @@ export function buildUserPromptContext(
   const nudge = nudged < MAX_NUDGES && noPlannerSkillLoaded(rawInput) === true;
   if (nudge) out = `${pick(lang, NUDGE)}\n${out}`;
 
+  // Text from extensions (`addContextProvider`), e.g. the company's rules.
+  for (const provider of registry.contextProviders()) {
+    try {
+      const extra = provider.provide({ planRepo, cwd, prompt, full, lang });
+      if (extra && extra.trim()) out = `${out}\n${extra.trim()}`;
+    } catch {
+      /* a broken provider must not break the prompt */
+    }
+  }
+
   if (sessionId && state) {
     state.sessions[sessionId] = {
       nudges: nudged + (nudge ? 1 : 0),
@@ -307,6 +319,19 @@ function storyRunning(start: string, root: string): boolean {
   }
 }
 
+/** Rules registered by extensions (`addGuardRule`): the first one that blocks wins; a rule that throws is ignored. */
+function extraGuardBlock(input: GuardInput, ctx: GuardRuleContext): string | undefined {
+  for (const rule of registry.guardRules()) {
+    try {
+      const decision = rule.check(input, ctx);
+      if (decision && !decision.allow) return decision.reason ?? `Blocked by guard rule "${rule.name}".`;
+    } catch {
+      /* guards fail open */
+    }
+  }
+  return undefined;
+}
+
 /**
  * `PreToolUse` hook: blocks planner actions that belong to the code session (see core/guard.ts).
  * Returns the message Claude Code shows the model when the call is blocked, or undefined to allow it.
@@ -323,7 +348,8 @@ export function buildPreToolUseBlock(rawInput: string, cwd = process.cwd()): str
       const policy = guardPolicy(config);
       if (!policy.enabled) return undefined;
       const decision = evaluateGuard(input, { planRepo, codeRepo: codeRepoPaths(planRepo, config), allow: policy.allow });
-      return decision.allow ? undefined : decision.reason;
+      if (!decision.allow) return decision.reason;
+      return extraGuardBlock(input, { plane: 'control-plane', repo: planRepo, planRepo });
     }
     // Code repository: while a story runs (state.json exists) the agent stays inside the workspace.
     const codeRepo = findPlane(start, 'execution-plane');
@@ -331,7 +357,9 @@ export function buildPreToolUseBlock(rawInput: string, cwd = process.cwd()): str
     const codePolicy = guardPolicy(readTrailspecConfig(codeRepo));
     if (!codePolicy.enabled) return undefined;
     const decision = evaluateWorkspaceGuard(input, { workspace: codeRepo, allow: codePolicy.allow });
-    return decision.allow ? undefined : decision.reason;
+    if (!decision.allow) return decision.reason;
+    const linked = readTrailspecConfig(codeRepo)?.plan_repo;
+    return extraGuardBlock(input, { plane: 'execution-plane', repo: codeRepo, planRepo: linked ? resolveLink(codeRepo, linked) : codeRepo });
   } catch {
     return undefined;
   }

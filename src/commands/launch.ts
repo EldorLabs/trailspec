@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { driverForAdapter, driversFor, listDrivers, type AgentDriver } from '../core/agent-drivers.js';
 import { isBinaryAvailable, resolveBinaryExecutable } from '../core/agent-adapter.js';
+import { registry } from '../core/extension-registry.js';
 import { t } from '../core/i18n.js';
 import { codeRepoPaths } from '../core/code-repos.js';
 import { readTrailspecConfig } from '../core/template-installer.js';
@@ -37,6 +38,8 @@ export interface LaunchPlan {
   cwd: string;
   prompt: string;
   slashCommand: string;
+  /** Extra environment variables for the spawned CLI. */
+  env?: Record<string, string>;
 }
 
 const COMMAND_FILE: Record<LaunchKind, string> = {
@@ -83,6 +86,16 @@ function storyRelative(planDir: string, storyPath: string, cwd: string): string 
 }
 
 export function planLaunch(options: LaunchOptions): LaunchPlan {
+  const custom = registry.launchPlanner();
+  if (custom) {
+    const plan = custom.plan(options);
+    if (plan) return plan;
+  }
+  return defaultLaunchPlan(options);
+}
+
+/** The built-in plan (what runs when no launch planner is registered or it declines). */
+export function defaultLaunchPlan(options: LaunchOptions): LaunchPlan {
   const cwd = path.resolve(options.cwd ?? process.cwd());
   let workDir: string;
   let argument = '';
@@ -136,7 +149,7 @@ export async function executeLaunch(options: LaunchOptions): Promise<{ plan: Lau
   const viaShell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(resolved);
   const quote = (value: string): string => `"${value.replace(/"/g, '\\"')}"`;
   const exitCode = await new Promise<number>((resolve, reject) => {
-    const child = spawn(resolved, viaShell ? plan.args.map(quote) : plan.args, { cwd: plan.cwd, stdio: 'inherit', shell: viaShell });
+    const child = spawn(resolved, viaShell ? plan.args.map(quote) : plan.args, { cwd: plan.cwd, stdio: 'inherit', shell: viaShell, ...(plan.env ? { env: { ...process.env, ...plan.env } } : {}) });
     child.on('error', reject);
     child.on('exit', (code) => resolve(code ?? 0));
   });

@@ -92,7 +92,7 @@ Requer **Node.js 22.13 ou superior** (o índice de memória usa o `node:sqlite` 
 ## Documentação
 
 - [Guia de uso](docs/USER-GUIDE.pt-BR.md): do `init` até planejar e entregar uma história, agentes próprios, vários repositórios, a guarda.
-- [Guia para forks](docs/FORKS.pt-BR.md): interface de drivers, como customizar, licença e atribuição.
+- [Guia para forks](docs/FORKS.pt-BR.md): contratos de drivers e extensões (tema, regras da guarda, gates, eventos, textos), como customizar, licença e atribuição.
 - [Drivers de agente](docs/agent-drivers.md): referência da interface `AgentDriver`.
 
 ## O que ele traz

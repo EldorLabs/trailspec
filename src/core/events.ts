@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import type { EventStore } from './contracts.js';
+import { registry } from './extension-registry.js';
 
 /**
  * Story event log: one JSON object per line in `<plan>/.trailspec/events.jsonl` (ignored by Git).
@@ -31,12 +33,35 @@ export function eventsFile(planRepo: string): string {
   return path.join(planRepo, '.trailspec', 'events.jsonl');
 }
 
-export function appendEvent(planRepo: string, event: Omit<TrailspecEvent, 'ts' | 'source'> & { ts?: string; source?: TrailspecEvent['source'] }): void {
-  try {
+/** Built-in store: one JSON object per line in the plan's `.trailspec/events.jsonl`. */
+export const fileEventStore: EventStore = {
+  append(planRepo, event) {
     const file = eventsFile(planRepo);
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    const full: TrailspecEvent = { ts: new Date().toISOString(), source: 'trailspec', ...event };
-    fs.appendFileSync(file, `${JSON.stringify(full)}\n`, 'utf8');
+    fs.appendFileSync(file, `${JSON.stringify(event)}\n`, 'utf8');
+  },
+  read(planRepo, story) {
+    const file = eventsFile(planRepo);
+    if (!fs.existsSync(file)) return [];
+    const out: TrailspecEvent[] = [];
+    for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      try {
+        const e = JSON.parse(line) as TrailspecEvent;
+        if (typeof e.story === 'string' && typeof e.target === 'string' && EVENT_STATUSES.includes(e.status) && (!story || e.story === story)) out.push(e);
+      } catch {
+        /* skip */
+      }
+    }
+    return out;
+  },
+};
+
+const store = (): EventStore => registry.eventStore() ?? fileEventStore;
+
+export function appendEvent(planRepo: string, event: Omit<TrailspecEvent, 'ts' | 'source'> & { ts?: string; source?: TrailspecEvent['source'] }): void {
+  try {
+    store().append(planRepo, { ts: new Date().toISOString(), source: 'trailspec', ...event });
   } catch {
     /* telemetry only */
   }
@@ -44,17 +69,9 @@ export function appendEvent(planRepo: string, event: Omit<TrailspecEvent, 'ts' |
 
 /** Events of the plan, oldest first; unreadable lines are skipped. */
 export function readEvents(planRepo: string, story?: string): TrailspecEvent[] {
-  const file = eventsFile(planRepo);
-  if (!fs.existsSync(file)) return [];
-  const out: TrailspecEvent[] = [];
-  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
-    if (!line.trim()) continue;
-    try {
-      const e = JSON.parse(line) as TrailspecEvent;
-      if (typeof e.story === 'string' && typeof e.target === 'string' && EVENT_STATUSES.includes(e.status) && (!story || e.story === story)) out.push(e);
-    } catch {
-      /* skip */
-    }
+  try {
+    return store().read(planRepo, story);
+  } catch {
+    return [];
   }
-  return out;
 }

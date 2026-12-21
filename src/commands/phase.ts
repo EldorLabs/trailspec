@@ -19,6 +19,7 @@ import { orderPhasesTopologically, parseAndValidateHandoff } from '../core/hando
 import { t } from '../core/i18n.js';
 import { createInitialLedger, getLedgerPath, loadLedger, saveLedger, verifyLedgerEvidences } from '../core/ledger.js';
 import { rebuildIndex } from '../core/memory-index.js';
+import { registry } from '../core/extension-registry.js';
 import { appendEvent } from '../core/events.js';
 import { resolveStoryDir } from '../core/story-stage.js';
 import { isMultiRepo, pendingCrossRepoDeps, pickTarget, repoResultFile, resolveTargetsAbsolute, sliceHandoff } from '../core/targets.js';
@@ -372,6 +373,23 @@ async function runGates(
   located: Located
 ): Promise<PhaseOutcome> {
   const gate = await runQualityGateCommands(phase.acceptance_commands, handoff.quality_gates.secops_check_command, targetRepo);
+  if (gate.passed) {
+    // Extra gates registered by extensions (`addGateCheck`) run after the built-in ones; the first failure counts as the gate failing.
+    for (const check of registry.gateChecks()) {
+      let result: { passed: boolean; output?: string | undefined };
+      try {
+        result = await check.run({ repo: targetRepo, phase, handoff });
+      } catch (err) {
+        result = { passed: false, output: `Gate check "${check.name}" crashed: ${err instanceof Error ? err.message : String(err)}` };
+      }
+      if (!result.passed) {
+        gate.passed = false;
+        gate.failedCommand = check.name;
+        gate.compactedError = (result.output ?? `Gate check "${check.name}" failed.`).split(/\r?\n/).slice(-40).join('\n');
+        break;
+      }
+    }
+  }
   state.acceptance_results = gate.acceptanceResults;
   state.secops_result = gate.secopsResult;
 

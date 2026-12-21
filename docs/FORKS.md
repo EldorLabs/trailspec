@@ -20,6 +20,7 @@ Trailspec is designed so most customization **does not need a fork**. Try in thi
 | Hand a role (refinement, code review…) to your own agent | `trailspec roles use <role> <agent>` | No |
 | Let the agent edit extra folders | `guard: { allow: [...] }` | No |
 | One plan for several repositories | `trailspec repos add` / `handoff.targets` | No |
+| Dashboard theme, extra guard rule, extra gate, context, events in another system, skill texts | An extension (section 2.4) | No |
 | Change the text of skills and commands | Edit `templates/` in your fork | Yes (content files) |
 | Change CLI rules (validation, gates, ledger) | Code in `src/` | Yes |
 
@@ -77,7 +78,7 @@ The guard (blocking edits outside what is allowed) and context injection depend 
 which differs from CLI to CLI. That is why they are code. In your fork's entry point:
 
 ```ts
-import { registerAgentDriver, driverFromYaml } from '@eldorlabs/trailspec/dist/core/agent-drivers.js'; // or the local path in your fork
+import { registerAgentDriver, driverFromYaml } from '@eldorlabs/trailspec/extensions'; // or the local path in your fork
 
 registerAgentDriver({
   ...driverFromYaml(yamlDoc),
@@ -111,6 +112,69 @@ Important points:
 5. Run `npm test` in your fork: `tests/agent-drivers.test.ts` is a good model for your own tests.
 
 ---
+
+### 2.4 Extension contracts: adapting without editing Trailspec
+
+Besides `AgentDriver`, Trailspec exposes **small, versioned interfaces** (`src/core/contracts.ts`) for what companies
+most often adapt. Each has a built-in implementation; registering yours replaces it (single seams) or adds to it
+(lists). The public API is imported from `@eldorlabs/trailspec/extensions`, and only that is covered by
+`EXTENSION_API_VERSION` (today `1`); everything else is internal and may change.
+
+| Contract | What for | Registration | Default |
+|---|---|---|---|
+| `EventStore` | Where story events live (read and write) | `setEventStore` | `<plan>/.trailspec/events.jsonl` |
+| `FlowProvider` | What the dashboard shows (stories, phases, states) | `setFlowProvider` | story files + `EventStore` |
+| `DashboardRenderer` | How the dashboard is drawn and where it is clickable | `setDashboardRenderer` | Trailspec's outline flow |
+| `DashboardTheme` | Colors, glyphs, borders, mark and name of the dashboard, as data | `setTheme` (partial, merged) | Trailspec theme |
+| `GuardRule` | Extra boundary-guard rules (blocking) | `addGuardRule` | built-in rules keep running |
+| `ContextProvider` | Extra text in the context injected before each prompt | `addContextProvider` | none |
+| `GateCheck` | Extra gate in `phase check` (Sonar, license, audit) | `addGateCheck` | acceptance + secops |
+| `LaunchPlanner` | How `run`/`bootstrap`/`refine` open the agent (command, args, `env`) | `setLaunchPlanner` | built-in plan |
+| `TemplateSource` | Text of skills, commands and the ADR | `addTemplateSource` | the package's `templates/` |
+| `AgentDriver` | An agent CLI (described above) | `registerAgentDriver` | claude, agy, opencode |
+
+House rules, so nothing surprises anyone:
+
+- **The guard only adds.** A `GuardRule` can block more, never allow what the built-in rules block. A rule that throws
+  is ignored (guards fail open).
+- **Telemetry never breaks the work.** An `EventStore` that throws is ignored; the dashboard just has no data.
+- **A failed `GateCheck`** goes through the circuit breaker like any gate: its `output` becomes the error the agent
+  sees, it counts attempts and, on the third, asks for the user's decision. A gate that throws counts as failed, with the reason.
+- **Text and `doctor` agree.** `doctor` compares installed files with what the `TemplateSource`s provide, so a
+  customized text is not reported as outdated.
+- **The last registered `TemplateSource` is asked first**; returning `undefined` moves to the next one and finally to
+  the built-in text. The path is relative to `templates/` (`skills/en/scout.md`).
+
+**An extension** is a module exporting `defineExtension({ name, apiVersion, register(api) })`:
+
+```js
+import { defineExtension, EXTENSION_API_VERSION } from '@eldorlabs/trailspec/extensions';
+
+export default defineExtension({
+  name: 'acme',
+  apiVersion: EXTENSION_API_VERSION,
+  register(api) {
+    api.setTheme({ brandName: 'acme-flow', brand: { light: [64, 156, 255] } });
+    api.addGuardRule({ name: 'no-prod-config', check: (input) => /production\./.test(String(input.tool_input?.file_path ?? ''))
+      ? { allow: false, reason: 'Acme: production config goes through the pipeline only.' } : undefined });
+    api.addGateCheck({ name: 'sonar', run: async ({ repo }) => ({ passed: await sonarOk(repo), output: 'Quality Gate failed' }) });
+  },
+});
+```
+
+A complete, commented example is in [`examples/acme-extension.mjs`](examples/acme-extension.mjs).
+
+**Where extensions are loaded from (security).** Extensions are code, so Trailspec reads them **only from places the
+user controls**: `~/.trailspec/extensions/*.mjs` (or `$TRAILSPEC_HOME/extensions`) and the files or folders listed in
+`TRAILSPEC_EXTENSIONS` (separated like `PATH`). **Never from inside a repository**: cloning a project does not run
+code. This is the opposite of YAML drivers, which are just data and may live in the repository.
+`TRAILSPEC_NO_EXTENSIONS=1` turns everything off. A broken extension (syntax error, different API version, no
+`register`) is reported on `stderr` and skipped; everything else keeps working. `trailspec extensions` shows what is
+loaded and which seams each extension touched.
+
+**Whoever ships their own executable** (a company packaging Trailspec) can register extensions in code instead of
+relying on a user folder: `registerExtension(myExtension)` before `buildProgram().parseAsync(...)`
+(`registerExtension` and `buildProgram` come from `@eldorlabs/trailspec/extensions`).
 
 ## 3. What you can customize and where
 
@@ -159,8 +223,7 @@ If your fork only needs a driver, consider **not** forking. A package of yours c
 
 ```ts
 #!/usr/bin/env node
-import { registerAgentDriver } from '@eldorlabs/trailspec/dist/core/agent-drivers.js';
-import { buildProgram } from '@eldorlabs/trailspec/dist/cli.js';
+import { registerAgentDriver, buildProgram } from '@eldorlabs/trailspec/extensions';
 import { acmeDriver } from './acme-driver.js';
 
 registerAgentDriver(acmeDriver);
@@ -170,8 +233,9 @@ await buildProgram().parseAsync(process.argv);
 Note: the hooks written into your CLI's settings call a command (your driver's `ensure` decides which). If the
 driver's `hooks` are registered only in your executable, the written command must be **your** executable
 (`acme-trailspec hook pre-tool-use --agent acme`), not the official `trailspec`, which does not know your driver.
-Since the package declares no `exports`, `dist/...` imports work; they are not a stable API, so pin the version
-(`"@eldorlabs/trailspec": "0.1.x"`) and run your tests when updating.
+`@eldorlabs/trailspec/extensions` is the public API, covered by `EXTENSION_API_VERSION`. Importing from `dist/...`
+still works but is not stable: if you do, pin the version (`"@eldorlabs/trailspec": "0.1.x"`) and run your tests
+when updating.
 
 ---
 
