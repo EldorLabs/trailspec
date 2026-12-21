@@ -67,7 +67,10 @@ function pickDriver(agent: string | undefined, dir: string): AgentDriver {
   }
   const config = readTrailspecConfig(dir);
   const preferred = driverForAdapter(config?.default_adapter, dir);
-  const candidates = [...(preferred ? [preferred] : []), ...driversFor(config?.targets ?? [], dir)].filter((d) => d.launch);
+  // The repository's own targets decide: a fork-only repository must not open a stock CLI that happens to be installed.
+  const fromTargets = driversFor(config?.targets ?? [], dir);
+  const first = preferred && (fromTargets.length === 0 || fromTargets.some((d) => d.id === preferred.id)) ? [preferred] : [];
+  const candidates = [...first, ...fromTargets].filter((d) => d.launch);
   const installed = candidates.find((d) => isBinaryAvailable(d.launch!.command));
   const chosen = installed ?? candidates[0];
   if (!chosen) throw new Error(t('Nenhum agente configurado neste repositório. Use --agent <id> (ex.: claude).'));

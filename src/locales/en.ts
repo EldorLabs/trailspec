@@ -352,6 +352,7 @@ export const en: Record<string, string> = {
   "ZIP inválido (EOCD ausente): {zipPath}": "Invalid ZIP (EOCD missing): {zipPath}",
   "ZIP inválido (diretório central corrompido).": "Invalid ZIP (corrupted central directory).",
   "ZIP corrompido (header local inválido): {info}": "Corrupted ZIP (invalid local header): {info}",
+  "Driver de agente inválido em {source}: \"extends\" deve ser um driver existente ({list}).": "Invalid agent driver in {source}: \"extends\" must be an existing driver ({list}).",
   "Mostra as extensões carregadas (e de onde elas são lidas).": "Shows the loaded extensions (and where they are read from).",
   "Nenhuma extensão carregada.": "No extension loaded.",
   "Procuro em ~/.trailspec/extensions e em TRAILSPEC_EXTENSIONS (nunca dentro de repositórios).": "Looking in ~/.trailspec/extensions and TRAILSPEC_EXTENSIONS (never inside repositories).",

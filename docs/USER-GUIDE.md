@@ -408,6 +408,43 @@ trailspec run 001-x --dry-run           # only show the command that would be op
 
 `bootstrap` and `refine` accept the same options (and `--plan-repo`).
 
+### 10.1 A fork of OpenCode (for example Evercode)
+
+A CLI that is a fork of OpenCode usually speaks the same protocol: same skills folder (`.opencode/skills`), same
+slash commands, same plugin for the guard. For that case a **driver of five lines** is enough, and it gets everything
+OpenCode gets: skills, `/trailspec-*` commands, the instruction block, the boundary guard and the context injection.
+
+1. Create `~/.trailspec/agents/evercode.yaml` (or `.trailspec/agents/evercode.yaml` in the repository to share it
+   with the team):
+
+   ```yaml
+   id: evercode
+   label: Evercode (OpenCode fork)
+   extends: opencode          # inherits folders, launch and the guard from OpenCode
+   launch: { command: evercode }   # only what differs: the binary
+   ```
+
+   Anything you write overrides what is inherited (`skills`, `commands_dir`, `instruction_files`, `launch.prompt_flag`,
+   `launch.model_flag`...). If the fork keeps its files elsewhere (say `.evercode/`), declare those folders and use
+   `extends` only if its plugin protocol is still OpenCode's; otherwise see [agent-drivers.md](agent-drivers.md).
+
+2. Run `trailspec init` and tick **Evercode** in the tools list (or `trailspec init --plan-dir ... --code-dir ... --targets evercode`).
+   The wizard's "Other" option is the older path: it only installs skills and the instruction block, with no slash
+   commands, shortcut or guard. Prefer the driver.
+3. Check: `trailspec doctor` shows the skills, the commands and "OpenCode guard plugin registered", and
+   `trailspec run 001-x --dry-run` prints `evercode --prompt=/trailspec-run ...`.
+4. Open the session through the shortcut (`trailspec run`, `bootstrap`, `refine`). The repository's **targets** decide
+   which CLI opens, so a repository set up only for `evercode` never opens a stock `opencode` that happens to be
+   installed. To force one: `--agent evercode`.
+
+Notes:
+
+- The "default executor" the wizard asks for is the headless one, used only by `migrate-plan`. If the stock `opencode`
+  is not installed, `doctor` warns about it; that is harmless unless you run `migrate-plan`. Pick `ide-manual` to silence it.
+- The guard plugin lives in `.opencode/plugins/trailspec-guard.js`. It only works if the fork loads OpenCode plugins
+  from there; confirm by asking the agent to edit a file outside the allowed paths in a code repository: it should be blocked.
+- Always confirm in the real CLI that the skills show up and that `/trailspec-run` is recognized; tests cannot do that for you.
+
 ---
 
 ## 11. Common problems

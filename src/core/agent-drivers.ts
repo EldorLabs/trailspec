@@ -266,8 +266,9 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter(isString)
  *   discovery: { agents: [.acme/agents], skills: [.acme/skills] }
  *   launch: { command: acme, args: [], prompt_flag: -i, model_flag: --model, slash_commands: true }
  *
- * Declarative drivers have no hooks: the guard and the context injection need code
- * (`registerAgentDriver` with `hooks`), because each CLI has its own hook protocol.
+ * Declarative drivers have no hooks of their own (each CLI has its own hook protocol, so hooks are code),
+ * unless they `extends` a built-in driver: `extends: opencode` inherits its folders, launch and hooks, so a
+ * fork that speaks the same protocol gets the guard and the context injection with no code.
  */
 export function driverFromYaml(data: unknown, source = 'driver'): AgentDriver {
   const doc = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
@@ -275,40 +276,56 @@ export function driverFromYaml(data: unknown, source = 'driver'): AgentDriver {
   if (!isString(doc.id) || !/^[a-z0-9][a-z0-9_-]*$/i.test(doc.id.trim())) {
     throw new Error(t('Driver de agente inválido em {source}: "id" é obrigatório (letras, números, - e _).', { source }));
   }
-  if (!isString(skills.dir)) {
+  const id = doc.id.trim();
+  // `extends: opencode` starts from a known driver (its folders, launch and hooks); everything written here overrides it.
+  let base: AgentDriver | undefined;
+  if (doc.extends !== undefined) {
+    const baseId = isString(doc.extends) ? doc.extends.trim() : '';
+    base = [...BUILTIN_DRIVERS, ...registered.values()].find((d) => d.id === baseId && baseId !== id);
+    if (!base) {
+      throw new Error(t('Driver de agente inválido em {source}: "extends" deve ser um driver existente ({list}).', { source, list: BUILTIN_DRIVERS.map((d) => d.id).join(', ') }));
+    }
+  }
+  if (!isString(skills.dir) && !base) {
     throw new Error(t('Driver de agente inválido em {source}: "skills.dir" é obrigatório.', { source }));
   }
-  const id = doc.id.trim();
-  const skillsDir = skills.dir.trim().replace(/\\/g, '/').replace(/\/+$/, '');
+  const skillsDir = isString(skills.dir) ? skills.dir.trim().replace(/\\/g, '/').replace(/\/+$/, '') : base!.skills.dir;
   const rootDir = skillsDir.split('/')[0] || `.${id}`;
   const discovery = (doc.discovery && typeof doc.discovery === 'object' ? doc.discovery : {}) as Record<string, unknown>;
   const launchDoc = (doc.launch && typeof doc.launch === 'object' ? doc.launch : undefined) as Record<string, unknown> | undefined;
-  const command = launchDoc && isString(launchDoc.command) ? launchDoc.command.trim() : undefined;
+  const command = launchDoc && isString(launchDoc.command) ? launchDoc.command.trim() : base?.launch?.command;
   const binaries = strings(doc.binaries);
+  const instructionFiles = strings(doc.instruction_files);
+  const homeDirs = strings(doc.home_dirs);
+  const discoverySkills = strings(discovery.skills);
+  const launch: DriverLaunch | undefined = command
+    ? {
+        command,
+        args: launchDoc && Array.isArray(launchDoc.args) ? strings(launchDoc.args) : base?.launch?.args ?? [],
+        ...(isString(launchDoc?.prompt_flag) ? { promptFlag: launchDoc!.prompt_flag.trim() } : base?.launch?.promptFlag ? { promptFlag: base.launch.promptFlag } : {}),
+        ...(isString(launchDoc?.model_flag) ? { modelFlag: launchDoc!.model_flag.trim() } : base?.launch?.modelFlag ? { modelFlag: base.launch.modelFlag } : {}),
+        ...(launchDoc?.slash_commands === false || (launchDoc?.slash_commands === undefined && base?.launch?.slashCommands === false) ? { slashCommands: false } : {}),
+      }
+    : undefined;
   return {
     id,
     label: isString(doc.label) ? doc.label.trim() : id,
     hint: isString(doc.hint) ? doc.hint.trim() : `${skillsDir}/`,
     order: typeof doc.order === 'number' ? doc.order : 100,
     binaries: binaries.length > 0 ? binaries : command ? [command] : [id],
-    skills: { dir: skillsDir, layout: skills.layout === 'folder' ? 'folder' : 'flat' },
-    commandsDir: isString(doc.commands_dir) ? doc.commands_dir.trim().replace(/\\/g, '/') : `${rootDir}/commands`,
-    instructionFiles: strings(doc.instruction_files).length > 0 ? strings(doc.instruction_files) : ['AGENTS.md'],
-    homeDirs: strings(doc.home_dirs).length > 0 ? strings(doc.home_dirs) : [rootDir],
-    discovery: { agents: strings(discovery.agents), skills: strings(discovery.skills).length > 0 ? strings(discovery.skills) : [skillsDir] },
-    ownedFiles: [],
+    skills: { dir: skillsDir, layout: skills.layout === 'folder' ? 'folder' : skills.layout === 'flat' ? 'flat' : base?.skills.layout ?? 'flat' },
+    commandsDir: isString(doc.commands_dir) ? doc.commands_dir.trim().replace(/\\/g, '/') : base?.commandsDir ?? `${rootDir}/commands`,
+    instructionFiles: instructionFiles.length > 0 ? instructionFiles : base?.instructionFiles ?? ['AGENTS.md'],
+    homeDirs: homeDirs.length > 0 ? homeDirs : base?.homeDirs ?? [rootDir],
+    discovery: {
+      agents: strings(discovery.agents).length > 0 ? strings(discovery.agents) : base?.discovery.agents ?? [],
+      skills: discoverySkills.length > 0 ? discoverySkills : base?.discovery.skills ?? [skillsDir],
+    },
+    ownedFiles: base?.ownedFiles ?? [],
+    // The headless adapter names stay with the base driver; a derived driver is reached through its own id.
     adapters: [],
-    ...(command
-      ? {
-          launch: {
-            command,
-            args: strings(launchDoc!.args),
-            ...(isString(launchDoc!.prompt_flag) ? { promptFlag: launchDoc!.prompt_flag.trim() } : {}),
-            ...(isString(launchDoc!.model_flag) ? { modelFlag: launchDoc!.model_flag.trim() } : {}),
-            ...(launchDoc!.slash_commands === false ? { slashCommands: false } : {}),
-          },
-        }
-      : {}),
+    ...(launch ? { launch } : {}),
+    ...(base?.hooks ? { hooks: base.hooks } : {}),
   };
 }
 

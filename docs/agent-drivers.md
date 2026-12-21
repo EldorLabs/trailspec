@@ -19,7 +19,7 @@ If something only works for Claude Code, that is a bug in the driver layer: fix 
 | `ownedFiles` | Files the hooks write (so `update` reports changes) |
 | `launch` | How `trailspec run\|bootstrap\|refine` open the CLI's own interactive session with the first prompt typed (`command`, `args`, `promptFlag`, `modelFlag`, `slashCommands`) |
 | `adapters`, `executor` | Headless executors still used by `migrate-plan` (the only command that calls a model for you) |
-| `hooks` | Guard and context wiring (optional, needs code) |
+| `hooks` | Guard and context wiring (optional, needs code; a YAML driver gets them with `extends`) |
 
 ## Option 1: YAML only (no hooks)
 
@@ -38,6 +38,8 @@ launch: { command: acme, args: [], prompt_flag: -i, model_flag: --model, slash_c
 ```
 
 With `launch`, `trailspec run <story>` opens `acme -i="/trailspec-run <story>"` in the code repository (and `bootstrap`/`refine` in the plan). Without a launch, the CLI still gets skills and commands; set `slash_commands: false` when it does not expand `/commands` typed as the first prompt (a plain sentence pointing to the command file is sent instead).
+
+A fork of a built-in CLI can start from it: `extends: opencode` inherits the folders, launch and **hooks** (guard and context) and you write only what differs (see section 10.1 of the [user guide](USER-GUIDE.md)). Only built-in or already registered drivers can be extended; the base keeps its own headless `adapters`.
 
 Then `trailspec init --targets acme` installs skills, commands and the instruction block, and
 `doctor`/`update` keep them current. Repository drivers win over user ones, user ones over built-ins.

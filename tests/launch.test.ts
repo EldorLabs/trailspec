@@ -148,3 +148,36 @@ test('intake: numbers the story, keeps the PO document under fonte/ and opens /t
   assert.throws(() => createStoryFromSource({ planRepo: plan, source: path.join(plan, 'nope.md') }));
   fs.rmSync(plan, { recursive: true, force: true });
 });
+
+test('fork of OpenCode (evercode): `extends: opencode` inherits folders, launch and the guard; the repository opens the fork, not the stock CLI', () => {
+  const driver = driverFromYaml({ id: 'evercode', extends: 'opencode', launch: { command: 'evercode' } });
+  assert.equal(driver.skills.dir, '.opencode/skills');
+  assert.equal(driver.skills.layout, 'folder');
+  assert.equal(driver.commandsDir, '.opencode/command');
+  assert.deepEqual(driver.launch, { command: 'evercode', args: [], promptFlag: '--prompt', modelFlag: '--model' });
+  assert.ok(driver.hooks, 'hooks are inherited');
+  assert.deepEqual(driver.adapters, [], 'the stock adapter name stays with the stock driver');
+  const overridden = driverFromYaml({ id: 'ever2', extends: 'opencode', skills: { dir: '.ever/skills' }, launch: { command: 'ever2', prompt_flag: '-i' } });
+  assert.equal(overridden.skills.dir, '.ever/skills');
+  assert.equal(overridden.launch?.promptFlag, '-i');
+  assert.throws(() => driverFromYaml({ id: 'x', extends: 'nope' }), /"extends"/);
+  assert.throws(() => driverFromYaml({ id: 'opencode', extends: 'opencode' }), /"extends"/);
+
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'trailspec-home-'));
+  fs.mkdirSync(path.join(home, 'agents'));
+  fs.writeFileSync(path.join(home, 'agents', 'evercode.yaml'), 'id: evercode\nlabel: Evercode\nextends: opencode\nlaunch: { command: evercode }\n');
+  const saved = process.env.TRAILSPEC_HOME;
+  process.env.TRAILSPEC_HOME = home;
+  try {
+    const w = workspace(['evercode'], 'opencode');
+    assert.ok(fs.existsSync(path.join(w.code, '.opencode', 'plugins', 'trailspec-guard.js')), 'guard installed for the fork');
+    assert.ok(fs.existsSync(path.join(w.code, '.opencode', 'command', 'trailspec-run.md')));
+    const run = planLaunch({ kind: 'run', storyPath: 'stories/001-x', cwd: w.code });
+    assert.equal(run.command, 'evercode', 'default_adapter is opencode, but only evercode is a target here');
+    assert.match(run.args.join(' '), /--prompt=\/trailspec-run/);
+    assert.equal(executeDoctor({ dir: w.code, silent: true }).failures, 0);
+  } finally {
+    if (saved === undefined) delete process.env.TRAILSPEC_HOME;
+    else process.env.TRAILSPEC_HOME = saved;
+  }
+});
