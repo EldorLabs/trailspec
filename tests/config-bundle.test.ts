@@ -172,3 +172,80 @@ test('CLI in a real process: export on one machine, import on another, the drive
   assert.ok(fs.existsSync(path.join(theirs.home, 'agents', 'acme-code.yaml')));
   assert.notEqual(run(theirs, 'config', 'import', 'nao-existe.yaml').status, 0);
 });
+
+const hasGit = spawnSync('git', ['--version']).status === 0;
+
+test('is a Git source only when it says so', async () => {
+  const { isGitSource } = await import('../src/commands/config.js');
+  for (const yes of ['https://github.com/acme/setup.git', 'https://git.acme.io/team/setup.git#v1', 'git@github.com:acme/setup.git', 'ssh://git@host/acme/setup', 'git+https://host/acme/setup']) assert.equal(isGitSource(yes), true, yes);
+  for (const no of ['https://raw.githubusercontent.com/acme/setup/main/trailspec-config.yaml', 'team.yaml', '../setup', 'C:\\setup\\team.yaml']) assert.equal(isGitSource(no), false, no);
+});
+
+test('import from a company Git repository: reads the file at the chosen ref and reports the exact commit', { skip: !hasGit }, async () => {
+  const mine = machine({ 'agents/acme-code.yaml': DRIVER });
+  const v1 = await on(mine, () => executeConfigExport({ cwd: mine.cwd, out: 'v1.yaml' }));
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'trailspec-company-'));
+  const git = (...a: string[]): string => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: repo, encoding: 'utf8' }).stdout.trim();
+  git('init', '-q', '-b', 'main');
+  fs.copyFileSync(v1.file, path.join(repo, 'trailspec-config.yaml'));
+  git('add', '-A'); git('commit', '-q', '-m', 'v1'); git('tag', 'v1');
+  const v2doc = yaml.load(fs.readFileSync(v1.file, 'utf8')) as { drivers: Array<{ file: string; content: string }> };
+  v2doc.drivers.push({ file: 'second.yaml', content: 'id: second\nskills: { dir: .second/skills }\n' });
+  fs.mkdirSync(path.join(repo, 'teams'));
+  fs.writeFileSync(path.join(repo, 'teams', 'backend.yaml'), yaml.dump(v2doc));
+  git('add', '-A'); git('commit', '-q', '-m', 'v2');
+  const head = git('rev-parse', '--short=12', 'HEAD');
+  // The hook clones a local repository the way the real one would clone a remote.
+  const clone = (url: string, ref: string | undefined, dest: string): void => {
+    const r = spawnSync('git', ['clone', '-q', ...(ref ? ['--branch', ref] : []), '--', repo, dest], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(url, 'https://git.acme.io/team/setup.git');
+  };
+  const theirs = machine({});
+  await on(theirs, async () => {
+    const pinned = await executeConfigImport({ source: 'https://git.acme.io/team/setup.git', ref: 'v1', cwd: theirs.cwd, clone, dryRun: true });
+    assert.deepEqual(pinned.items.map((i) => i.file), ['acme-code.yaml'], 'tag v1 has one driver');
+    assert.match(pinned.origin, /setup\.git@[0-9a-f]{12}:trailspec-config\.yaml$/);
+
+    const viaHash = await executeConfigImport({ source: 'https://git.acme.io/team/setup.git#v1', cwd: theirs.cwd, clone, dryRun: true });
+    assert.deepEqual(viaHash.items.map((i) => i.file), ['acme-code.yaml'], '#ref in the URL is the same as --ref');
+
+    const team = await executeConfigImport({ source: 'https://git.acme.io/team/setup.git', file: 'teams/backend.yaml', cwd: theirs.cwd, clone });
+    assert.deepEqual(team.items.map((i) => [i.file, i.result]), [['acme-code.yaml', 'written'], ['second.yaml', 'written']]);
+    assert.ok(team.origin.includes(`@${head}:teams/backend.yaml`), team.origin);
+    assert.ok(fs.existsSync(path.join(theirs.home, 'agents', 'second.yaml')));
+  });
+  assert.equal(fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('trailspec-config-')).length, 0, 'the temporary clone is removed');
+});
+
+test('Git source safety: no credentials in the URL, no option injection, no path escape, bad ref refused', async () => {
+  const theirs = machine({});
+  const never = (): void => assert.fail('must not clone');
+  await on(theirs, async () => {
+    for (const url of ['https://user:pass@github.com/acme/setup.git', 'https://token@github.com/acme/setup.git']) {
+      await assert.rejects(executeConfigImport({ source: url, cwd: theirs.cwd, clone: never }), /usuário|user/, url);
+    }
+    await assert.rejects(executeConfigImport({ source: 'git+ssh://x/y', ref: '--upload-pack=evil', cwd: theirs.cwd, clone: never }), /Git|Referência/);
+    await assert.rejects(executeConfigImport({ source: 'https://h/a.git', ref: '-x', cwd: theirs.cwd, clone: never }), /inválida|Invalid/);
+    const emptyClone = (_u: string, _r: string | undefined, dest: string): void => {
+      fs.writeFileSync(path.join(dest, 'trailspec-config.yaml'), 'trailspec_config: 1\ndrivers: []\n');
+      fs.writeFileSync(path.join(path.dirname(dest), `trailspec-outside-${path.basename(dest)}.yaml`), 'x');
+    };
+    for (const file of ['../x.yaml', '/etc/passwd', 'a/../../x.yaml']) {
+      await assert.rejects(executeConfigImport({ source: 'https://h/a.git', file, cwd: theirs.cwd, clone: emptyClone }), /relativo|relative/, file);
+    }
+    await assert.rejects(executeConfigImport({ source: 'https://h/a.git', file: 'missing.yaml', cwd: theirs.cwd, clone: emptyClone }), /Não achei|Could not find/);
+    for (const n of fs.readdirSync(os.tmpdir()).filter((x) => x.startsWith('trailspec-outside-'))) fs.rmSync(path.join(os.tmpdir(), n), { force: true });
+  });
+});
+
+test('a local folder (a checkout of the company repository) works like a link', async () => {
+  const mine = machine({ 'agents/acme-code.yaml': DRIVER });
+  await on(mine, () => executeConfigExport({ cwd: mine.cwd }));
+  const theirs = machine({});
+  await on(theirs, async () => {
+    const result = await executeConfigImport({ source: mine.cwd, cwd: theirs.cwd });
+    assert.equal(result.items[0]!.result, 'written');
+    assert.equal(result.origin, path.join(mine.cwd, 'trailspec-config.yaml'));
+  });
+});

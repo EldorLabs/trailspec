@@ -487,6 +487,30 @@ Como se comporta, para compartilhar com segurança:
 - O estado próprio da sua máquina (por exemplo a lista de repositórios que o `update --all` conhece,
   `~/.trailspec/repos.json`) não é exportado: são caminhos que não significam nada em outro computador.
 
+#### Versionando no Git (para uma empresa)
+
+Coloque o arquivo num repositório que a sua empresa controla e todos importam de lá; atualizar a configuração vira
+um pull request.
+
+```bash
+trailspec config import https://git.acme.io/plataforma/trailspec-setup.git                # branch padrão, trailspec-config.yaml
+trailspec config import git@git.acme.io:plataforma/trailspec-setup.git --ref v2           # fixo numa tag, branch ou commit
+trailspec config import https://git.acme.io/plataforma/trailspec-setup.git --file times/backend.yaml   # um arquivo por time
+trailspec config import ../trailspec-setup                                                # um checkout local (pasta)
+```
+
+- Uma origem conta como **repositório Git** quando termina em `.git`, ou começa com `git@`, `ssh://` ou
+  `git+https://`. Um link `https://` simples para um arquivo (um arquivo "raw", por exemplo) é baixado como texto.
+  `#ref` no fim de uma URL Git equivale a `--ref`.
+- O comando faz um clone raso e temporário (só https ou ssh, sem hooks, sem pedir senha, então usa as suas próprias
+  credenciais Git ou chaves SSH), lê o único arquivo e apaga o clone. **Nunca coloque usuário ou token na URL**: ela
+  é recusada.
+- Ele imprime o **commit exato** que leu (`Origem: …setup.git@3fa9c1d2e4b7:times/backend.yaml`). **Fixe uma tag ou
+  um commit com `--ref`** se quiser que todos recebam a mesma configuração até você decidir mudar.
+- O arquivo precisa ficar dentro do repositório (sem `..`, sem caminho absoluto).
+- Todas as regras de segurança acima continuam valendo. Evite colocar extensões num repositório compartilhado a menos
+  que ele seja revisado como código, porque `--with-extensions` instala código executável.
+
 ---
 
 ## 11. Problemas comuns

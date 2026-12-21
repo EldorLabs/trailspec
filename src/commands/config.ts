@@ -1,5 +1,7 @@
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import * as clack from '@clack/prompts';
 import yaml from 'js-yaml';
@@ -120,8 +122,14 @@ export interface ImportItem {
 }
 
 export interface ImportOptions {
-  /** Path or https URL of the bundle. */
+  /** File, folder, https link, or Git repository (`https://…/repo.git`, `git+https://…`, `git@host:org/repo`) holding the bundle. */
   source: string;
+  /** For a Git source or a folder: the file inside it (default `trailspec-config.yaml`). */
+  file?: string;
+  /** For a Git source: branch, tag or commit to read (default: the default branch). Pin one for reproducible setups. */
+  ref?: string;
+  /** Test hook: how a repository is cloned into `dest`. */
+  clone?: (url: string, ref: string | undefined, dest: string) => void;
   cwd?: string;
   /** Install the extension code in the bundle (default: ignored and listed). */
   withExtensions?: boolean;
@@ -138,6 +146,8 @@ export interface ImportOptions {
 }
 
 export interface ImportResult {
+  /** Where the bundle came from (for Git: URL and the exact commit). */
+  origin: string;
   items: ImportItem[];
   ignoredExtensions: string[];
   applied: boolean;
@@ -180,12 +190,72 @@ function actionFor(dir: string, f: BundleFile): ImportAction {
   return current === undefined ? 'new' : current === f.content ? 'same' : 'differs';
 }
 
+export const DEFAULT_BUNDLE_FILE = 'trailspec-config.yaml';
+
+/** A source is a Git repository when it says so; a plain https link to a file is fetched as text. */
+export function isGitSource(source: string): boolean {
+  return /^git\+(https?|ssh):\/\//i.test(source) || /^ssh:\/\//i.test(source) || /^git@[\w.-]+:/i.test(source) || (/^https:\/\//i.test(source) && /\.git(#.*)?$/i.test(source));
+}
+
+function runGit(args: string[], cwd?: string): string {
+  const r = spawnSync('git', args, { ...(cwd ? { cwd } : {}), encoding: 'utf8', timeout: 120_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+  if (r.error || r.status !== 0) throw new Error(t('git falhou: {message}', { message: (r.stderr || r.error?.message || '').trim().split('\n').slice(-3).join(' ') }));
+  return r.stdout.trim();
+}
+
+/** Shallow clone that only speaks https/ssh, runs no hooks and never asks for a password. */
+function defaultClone(url: string, ref: string | undefined, dest: string): void {
+  runGit([
+    '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always', '-c', 'protocol.ssh.allow=always',
+    '-c', 'core.hooksPath=' + (process.platform === 'win32' ? 'NUL' : '/dev/null'),
+    'clone', '--quiet', '--depth', '1', '--no-tags', ...(ref ? ['--branch', ref] : []), '--', url, dest,
+  ]);
+}
+
+function readInside(root: string, file: string): string {
+  if (path.isAbsolute(file) || file.split(/[\\/]/).includes('..')) throw new Error(t('O arquivo dentro do repositório deve ser um caminho relativo, sem "..": {file}', { file }));
+  const target = path.join(root, file);
+  const real = fs.existsSync(target) ? fs.realpathSync(target) : target;
+  if (!real.startsWith(fs.realpathSync(root) + path.sep)) throw new Error(t('O arquivo dentro do repositório deve ser um caminho relativo, sem "..": {file}', { file }));
+  if (!fs.existsSync(target)) throw new Error(t('Não achei {file} no repositório.', { file }));
+  return fs.readFileSync(target, 'utf8');
+}
+
+async function loadSource(options: ImportOptions, cwd: string): Promise<{ text: string; origin: string }> {
+  const file = options.file ?? DEFAULT_BUNDLE_FILE;
+  let source = options.source;
+  if (isGitSource(source)) {
+    let ref = options.ref;
+    const hash = source.indexOf('#');
+    if (hash >= 0) {
+      ref = ref ?? source.slice(hash + 1);
+      source = source.slice(0, hash);
+    }
+    source = source.replace(/^git\+/i, '');
+    if (source.startsWith('-') || /^https?:\/\/[^/@\s]*@/i.test(source)) throw new Error(t('Endereço do repositório inválido (não coloque usuário nem senha na URL).'));
+    if (ref && !/^[\w][\w./-]*$/.test(ref)) throw new Error(t('Referência Git inválida: {ref}', { ref }));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trailspec-config-'));
+    try {
+      (options.clone ?? defaultClone)(source, ref, dir);
+      const commit = (() => { try { return runGit(['rev-parse', '--short=12', 'HEAD'], dir); } catch { return ref ?? '?'; } })();
+      return { text: readInside(dir, file), origin: `${source}@${commit}:${file}` };
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  if (/^https?:\/\//i.test(source)) {
+    if (!/^https:\/\//i.test(source)) throw new Error(t('Use https para baixar a configuração.'));
+    return { text: await (options.fetchText ?? defaultFetch)(source), origin: source };
+  }
+  const local = path.resolve(cwd, source);
+  if (fs.existsSync(local) && fs.statSync(local).isDirectory()) return { text: readInside(local, file), origin: path.join(local, file) };
+  return { text: fs.readFileSync(local, 'utf8'), origin: local };
+}
+
 /** Reads a bundle and validates it fully BEFORE touching the disk; then writes only what was approved. */
 export async function executeConfigImport(options: ImportOptions): Promise<ImportResult> {
   const cwd = path.resolve(options.cwd ?? process.cwd());
-  const isUrl = /^https?:\/\//i.test(options.source);
-  if (isUrl && !/^https:\/\//i.test(options.source)) throw new Error(t('Use https para baixar a configuração.'));
-  const text = isUrl ? await (options.fetchText ?? defaultFetch)(options.source) : fs.readFileSync(path.resolve(cwd, options.source), 'utf8');
+  const { text, origin } = await loadSource(options, cwd);
   if (text.length > MAX_BUNDLE_BYTES) throw new Error(t('O arquivo de configuração é grande demais.'));
   const bundle = parseBundle(text);
 
@@ -216,7 +286,7 @@ export async function executeConfigImport(options: ImportOptions): Promise<Impor
   const apply = (i: ImportItem): boolean => i.action === 'new' || (i.action === 'differs' && Boolean(options.overwrite));
   for (const i of items) i.result = i.action === 'same' ? 'unchanged' : apply(i) ? undefined : 'kept';
   const toWrite = items.filter((i) => i.result === undefined);
-  if (options.dryRun || toWrite.length === 0) return { items, ignoredExtensions, applied: false };
+  if (options.dryRun || toWrite.length === 0) return { origin, items, ignoredExtensions, applied: false };
 
   const code = toWrite.filter((i) => i.kind === 'extension');
   if (code.length > 0 && !options.yes) {
@@ -233,5 +303,5 @@ export async function executeConfigImport(options: ImportOptions): Promise<Impor
     fs.writeFileSync(path.join(dir, i.file), source.find((f) => f.file === i.file)!.content, 'utf8');
     i.result = 'written';
   }
-  return { items, ignoredExtensions, applied: items.some((i) => i.result === 'written') };
+  return { origin, items, ignoredExtensions, applied: items.some((i) => i.result === 'written') };
 }

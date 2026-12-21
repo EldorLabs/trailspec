@@ -479,6 +479,29 @@ How it behaves, so sharing is safe:
 - Your machine-specific state (for example the list of repositories `update --all` knows, `~/.trailspec/repos.json`)
   is not exported: it holds paths that mean nothing on another computer.
 
+#### Versioning it in Git (for a company)
+
+Put the file in a repository your company controls and everyone imports from there; updating the setup becomes a
+pull request.
+
+```bash
+trailspec config import https://git.acme.io/platform/trailspec-setup.git                 # default branch, trailspec-config.yaml
+trailspec config import git@git.acme.io:platform/trailspec-setup.git --ref v2            # pinned to a tag, branch or commit
+trailspec config import https://git.acme.io/platform/trailspec-setup.git --file teams/backend.yaml   # one file per team
+trailspec config import ../trailspec-setup                                               # a local checkout (folder)
+```
+
+- A source counts as a **Git repository** when it ends in `.git`, starts with `git@`, `ssh://` or `git+https://`.
+  A plain `https://` link to a file (for example a raw file) is downloaded as text. `#ref` at the end of a Git URL is the same as `--ref`.
+- The command makes a shallow, temporary clone (https or ssh only, no hooks, no password prompt, so it uses your
+  own Git credentials or SSH keys), reads the one file and deletes the clone. **Never put a user or token in the
+  URL**; it is refused.
+- It prints the **exact commit** it read (`Source: …setup.git@3fa9c1d2e4b7:teams/backend.yaml`). **Pin a tag or commit
+  with `--ref`** if you want everyone to get the same setup until you decide to move it.
+- The file must stay inside the repository (no `..`, no absolute paths).
+- All the safety rules above apply unchanged. Keep extensions out of a shared repository unless it is reviewed like
+  code, because `--with-extensions` installs executable code.
+
 ---
 
 ## 11. Common problems

@@ -722,19 +722,24 @@ export function buildProgram(): Command {
   configCmd
     .command('import')
     .description(t('Instala a configuração de um arquivo ou link https (mostra o que muda e pede confirmação).'))
-    .argument('<origem>', t('Arquivo ou link https gerado por `config export`'))
+    .argument('<origem>', t('Arquivo, pasta, link https ou repositório Git (…git, git@host:org/repo) gerado por `config export`'))
+    .option('--ref <ref>', t('Repositório Git: branch, tag ou commit (fixe uma para ser reproduzível)'))
+    .option('--file <caminho>', t('Repositório Git ou pasta: o arquivo lá dentro (padrão: trailspec-config.yaml)'))
     .option('--with-extensions', t('Instala também as extensões do arquivo (código: confirme cada uma)'))
     .option('--overwrite', t('Substitui arquivos que já existem e são diferentes'))
     .option('--dry-run', t('Só mostra o que seria feito'))
     .option('-y, --yes', t('Não pergunta'))
-    .action(async (origem: string, opts: { withExtensions?: boolean; overwrite?: boolean; dryRun?: boolean; yes?: boolean }) => {
+    .action(async (origem: string, opts: { withExtensions?: boolean; overwrite?: boolean; dryRun?: boolean; yes?: boolean; ref?: string; file?: string }) => {
       const result = await executeConfigImport({
         source: origem,
+        ...(opts.ref ? { ref: opts.ref } : {}),
+        ...(opts.file ? { file: opts.file } : {}),
         ...(opts.withExtensions ? { withExtensions: true } : {}),
         ...(opts.overwrite ? { overwrite: true } : {}),
         ...(opts.dryRun ? { dryRun: true } : {}),
         ...(opts.yes ? { yes: true } : {}),
       });
+      console.log(t('Origem: {origin}', { origin: result.origin }));
       const label = { new: t('novo'), same: t('igual'), differs: t('diferente') } as const;
       for (const i of result.items) {
         const done = opts.dryRun ? '' : i.result === 'written' ? ` -> ${t('instalado')}` : i.result === 'kept' ? ` -> ${t('mantido (use --overwrite)')}` : '';

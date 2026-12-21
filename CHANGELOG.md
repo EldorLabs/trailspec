@@ -5,7 +5,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 ## [Não lançado]
 
 ### Adicionado
-- `trailspec config export` / `config import`: levam os seus drivers de agente (e, opcionalmente, as extensões) para um colega em um arquivo ou link https. Credenciais ficam de fora, extensões (código) exigem opt-in dos dois lados com hash e confirmação, e nada é gravado antes de tudo ser validado.
+- `trailspec config export` / `config import`: levam os seus drivers de agente (e, opcionalmente, as extensões) para um colega em um arquivo ou link https. Credenciais ficam de fora, extensões (código) exigem opt-in dos dois lados com hash e confirmação, e nada é gravado antes de tudo ser validado. A origem pode ser arquivo, pasta, link https ou um repositório Git da empresa (`--ref` fixa tag/commit, `--file` escolhe o arquivo; mostra o commit lido).
 - Drivers YAML aceitam `extends: opencode` (herdam pastas, abertura e a guarda): um fork do OpenCode, da sua empresa, entra com cinco linhas. O agente aberto pelos atalhos passa a respeitar os `targets` do repositório.
 - Licença passa a ser a Trailspec License (MIT + Atribuição): uso, alteração e fork livres, mantendo a atribuição à EldorLabs (eldorlabs.com) na interface (ajuda, banner, painel) e o aviso nos arquivos de contrato. Versões anteriores seguem sob MIT.
 - Skill `trailspec-fork` (em `.claude/`, `.agent/` e `.opencode/skills/`) para quem constrói forks.
