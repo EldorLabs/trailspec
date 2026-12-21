@@ -5,7 +5,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 ## [Não lançado]
 
 ### Adicionado
-- Drivers YAML aceitam `extends: opencode` (herdam pastas, abertura e a guarda): um fork do OpenCode, como o Evercode, entra com cinco linhas. O agente aberto pelos atalhos passa a respeitar os `targets` do repositório.
+- Drivers YAML aceitam `extends: opencode` (herdam pastas, abertura e a guarda): um fork do OpenCode, da sua empresa, entra com cinco linhas. O agente aberto pelos atalhos passa a respeitar os `targets` do repositório.
 - Licença passa a ser a Trailspec License (MIT + Atribuição): uso, alteração e fork livres, mantendo a atribuição à EldorLabs (eldorlabs.com) na interface (ajuda, banner, painel) e o aviso nos arquivos de contrato. Versões anteriores seguem sob MIT.
 - Skill `trailspec-fork` (em `.claude/`, `.agent/` e `.opencode/skills/`) para quem constrói forks.
 - Contratos de extensão para forks (`@eldorlabs/trailspec/extensions`, `EXTENSION_API_VERSION` 1): `EventStore`, `FlowProvider`, `DashboardRenderer`, `DashboardTheme`, `GuardRule`, `ContextProvider`, `GateCheck`, `LaunchPlanner`, `TemplateSource` (além do `AgentDriver`). Extensões são lidas só de `~/.trailspec/extensions` e `TRAILSPEC_EXTENSIONS`, nunca de repositórios; `trailspec extensions` lista o que está carregado. Exemplo em `docs/examples/acme-extension.mjs`.

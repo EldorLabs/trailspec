@@ -149,31 +149,31 @@ test('intake: numbers the story, keeps the PO document under fonte/ and opens /t
   fs.rmSync(plan, { recursive: true, force: true });
 });
 
-test('fork of OpenCode (evercode): `extends: opencode` inherits folders, launch and the guard; the repository opens the fork, not the stock CLI', () => {
-  const driver = driverFromYaml({ id: 'evercode', extends: 'opencode', launch: { command: 'evercode' } });
+test('fork of OpenCode (acme-code): `extends: opencode` inherits folders, launch and the guard; the repository opens the fork, not the stock CLI', () => {
+  const driver = driverFromYaml({ id: 'acme-code', extends: 'opencode', launch: { command: 'acme-code' } });
   assert.equal(driver.skills.dir, '.opencode/skills');
   assert.equal(driver.skills.layout, 'folder');
   assert.equal(driver.commandsDir, '.opencode/command');
-  assert.deepEqual(driver.launch, { command: 'evercode', args: [], promptFlag: '--prompt', modelFlag: '--model' });
+  assert.deepEqual(driver.launch, { command: 'acme-code', args: [], promptFlag: '--prompt', modelFlag: '--model' });
   assert.ok(driver.hooks, 'hooks are inherited');
   assert.deepEqual(driver.adapters, [], 'the stock adapter name stays with the stock driver');
-  const overridden = driverFromYaml({ id: 'ever2', extends: 'opencode', skills: { dir: '.ever/skills' }, launch: { command: 'ever2', prompt_flag: '-i' } });
-  assert.equal(overridden.skills.dir, '.ever/skills');
+  const overridden = driverFromYaml({ id: 'acme2', extends: 'opencode', skills: { dir: '.acme/skills' }, launch: { command: 'acme2', prompt_flag: '-i' } });
+  assert.equal(overridden.skills.dir, '.acme/skills');
   assert.equal(overridden.launch?.promptFlag, '-i');
   assert.throws(() => driverFromYaml({ id: 'x', extends: 'nope' }), /"extends"/);
   assert.throws(() => driverFromYaml({ id: 'opencode', extends: 'opencode' }), /"extends"/);
 
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'trailspec-home-'));
   fs.mkdirSync(path.join(home, 'agents'));
-  fs.writeFileSync(path.join(home, 'agents', 'evercode.yaml'), 'id: evercode\nlabel: Evercode\nextends: opencode\nlaunch: { command: evercode }\n');
+  fs.writeFileSync(path.join(home, 'agents', 'acme-code.yaml'), 'id: acme-code\nlabel: Acme Code\nextends: opencode\nlaunch: { command: acme-code }\n');
   const saved = process.env.TRAILSPEC_HOME;
   process.env.TRAILSPEC_HOME = home;
   try {
-    const w = workspace(['evercode'], 'opencode');
+    const w = workspace(['acme-code'], 'opencode');
     assert.ok(fs.existsSync(path.join(w.code, '.opencode', 'plugins', 'trailspec-guard.js')), 'guard installed for the fork');
     assert.ok(fs.existsSync(path.join(w.code, '.opencode', 'command', 'trailspec-run.md')));
     const run = planLaunch({ kind: 'run', storyPath: 'stories/001-x', cwd: w.code });
-    assert.equal(run.command, 'evercode', 'default_adapter is opencode, but only evercode is a target here');
+    assert.equal(run.command, 'acme-code', 'default_adapter is opencode, but only acme-code is a target here');
     assert.match(run.args.join(' '), /--prompt=\/trailspec-run/);
     assert.equal(executeDoctor({ dir: w.code, silent: true }).failures, 0);
   } finally {

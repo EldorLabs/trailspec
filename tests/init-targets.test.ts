@@ -138,27 +138,27 @@ describe('opção "Outros" (CLI personalizada)', () => {
     );
   });
 
-  it('fork do OpenCode (evercode): herda só o modo de execução; binário e pasta são os do usuário', () => {
+  it('fork do OpenCode (acme-code): herda só o modo de execução; binário e pasta são os do usuário', () => {
     const dir = tmp();
-    const fork = customToolFromPreset('opencode', { label: 'Evercode' });
+    const fork = customToolFromPreset('opencode', { label: 'Acme Code' });
     assert.deepEqual(fork, {
-      id: 'evercode',
-      label: 'Evercode',
+      id: 'acme-code',
+      label: 'Acme Code',
       based_on: 'opencode',
-      command: 'evercode',
+      command: 'acme-code',
       args: ['run'],
       model_flag: '-m',
-      skills_dir: '.evercode/skills',
+      skills_dir: '.acme-code/skills',
       instruction_file: 'AGENTS.md',
     });
-    executeInit({ role: 'control-plane', targetDir: dir, targets: [], customTools: [fork], adapter: 'custom:evercode' });
-    assert.ok(fs.existsSync(path.join(dir, '.evercode', 'skills', 'scout.md')));
+    executeInit({ role: 'control-plane', targetDir: dir, targets: [], customTools: [fork], adapter: 'custom:acme-code' });
+    assert.ok(fs.existsSync(path.join(dir, '.acme-code', 'skills', 'scout.md')));
     assert.ok(!fs.existsSync(path.join(dir, '.opencode')));
     const built = buildAdapterCommand({
-      adapter: 'custom:evercode', role: 'x', cwd: dir, execEffort: 'standard', modelTier: 'reasoning',
+      adapter: 'custom:acme-code', role: 'x', cwd: dir, execEffort: 'standard', modelTier: 'reasoning',
       model: 'm1', prompt: 'p', readOnly: false, storyId: 's',
     });
-    assert.deepEqual(built, { command: 'evercode', args: ['run', '-m', 'm1'] });
+    assert.deepEqual(built, { command: 'acme-code', args: ['run', '-m', 'm1'] });
 
     const custom = customToolFromPreset('opencode', { label: 'Open Claw', command: 'openclaw', skillsDir: '.claw/skills' });
     assert.equal(custom.id, 'open-claw');
